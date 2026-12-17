@@ -279,7 +279,7 @@
     <div class="col" id="col1"><button id="b1">紅方：推！(A)</button><button id="sb1" class="sp">絕技 (S)</button></div>
     <div class="col" id="col2"><button id="b2">藍方：推！(L)</button><button id="sb2" class="sp">絕技 (K)</button></div>
   </div>
-  <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿 1 格就能放絕技（紅方 S、藍方 K），累積到 2 格會變成更強的「奧義」，對手要連續答對 2 題才擋得住。對手放絕技時，答對題目就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始／再來一局，按 M 開關聲音。</p>
+  <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿 1 格就能放絕技（紅方 S、藍方 K），累積到 2 格會變成更強的「奧義」，對手要連續答對 2 題才擋得住。對手放絕技時，答對題目就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始，每場開始前會倒數 3 秒。五戰三勝，先贏 3 場的人拿下整場比賽。按 M 開關聲音。</p>
   <button id="backBtn" class="back" type="button">← 回選手設定</button>
 </div>
 
@@ -479,7 +479,22 @@ reset();
 
 function start() {
   if (state === "over" && overTick < REMATCH) return;   // 還在慶祝，先別急著開下一局
-  if (state === "ready" || state === "over") { reset(); state = "playing"; Sound.start(); }
+  if (state === "over" && matchOver()) {           // 整場比賽結束：比分歸零，重新開始
+    score1 = score2 = 0; document.getElementById("s1").textContent = 0; document.getElementById("s2").textContent = 0;
+  }
+  if (state === "ready" || state === "over") { reset(); state = "count"; countT = COUNT; Sound.tick(); }   // 先倒數 3、2、1
+}
+// 五戰三勝：先贏 3 場的人拿下整場比賽（最多比 5 場）
+const WIN_N = 3;
+function matchOver() { return score1 >= WIN_N || score2 >= WIN_N; }
+// 開賽倒數：3、2、1、START! 之後才能推，誰先按都不佔便宜
+const COUNT = 180;    // 3 秒（60 幀 = 1 秒）
+var countT = 0, goFx = 0;
+function countdown() {
+  if (state !== "count") return;
+  countT--;
+  if (countT > 0 && countT % 60 === 0) Sound.tick();
+  if (countT <= 0) { state = "playing"; goFx = 45; Sound.start(); buzz(60); }
 }
 
 function locked() { return freeze > 0 || hitsLeft > 0 || hitstop > 0; }
@@ -932,6 +947,7 @@ function endGame(w) {
 
 // 畫面位置平滑追上接觸點，推起來有「頂過去」的感覺
 function update() {
+  countdown(); if (goFx > 0) goFx--;
   if (hitstop > 0) { hitstop--; flash *= 0.85; updateBars(); return; }   // 命中停頓：除了閃光外全部暫停
   if (quiz) { quizTick(); updateBars(); return; }  // 答題中：整個遊戲暫停
   if (freeze > 0) { freeze--; if (freeze === 0) startQuiz(); }
@@ -1397,17 +1413,41 @@ function draw() {
   ctx.textAlign = "center";
   if (state === "setup") banner(Net.role === "guest" && Net.conn ? "選好你的選手，等房主開始比賽" : "選好選手後，按下方「開始比賽」");
   if (state === "ready") banner(TOUCH ? "點推擊鈕開始！" : "按空白鍵開始！");
-  if (state === "over" && overTick > 40) banner(P[winner].name + "獲勝！", overTick < REMATCH ? "" : TOUCH ? "點推擊鈕再來一局" : "按空白鍵再來一局");
+  if (state === "count" || goFx > 0) drawCount();
+  if (state === "over" && overTick > 40) {
+    const again = TOUCH ? "點推擊鈕" : "按空白鍵";
+    if (matchOver()) banner("🏆 " + P[winner].name + " 贏得整場比賽！" + score1 + " : " + score2, overTick < REMATCH ? "" : again + "重新開始");
+    else banner(P[winner].name + "獲勝！", overTick < REMATCH ? "" : again + "開下一場");
+  }
 }
 
+function drawCount() {                             // 畫面中央的大倒數
+  const go = state !== "count";
+  const n = go ? 0 : Math.ceil(countT / 60), f = go ? 1 - goFx / 45 : 1 - (countT % 60) / 60;
+  const txt = go ? "START!" : String(n), sz = go ? 70 + f * 30 : 130 - f * 40;
+  ctx.save();
+  if (!go) { ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(0, 0, 600, 300); }
+  ctx.globalAlpha = go ? 1 - f : 1;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.font = "900 " + sz + "px 'Noto Serif TC', serif";
+  ctx.lineWidth = 12; ctx.strokeStyle = "#2a1206"; ctx.strokeText(txt, 300, 150);
+  ctx.fillStyle = go ? "#ffd84a" : "#fff3d6"; ctx.fillText(txt, 300, 150);
+  if (!go) {
+    const round = "第 " + (score1 + score2 + 1) + " 場（五戰三勝）";
+    ctx.font = "900 20px 'Noto Serif TC', serif"; ctx.lineWidth = 5; ctx.strokeText(round, 300, 40); ctx.fillStyle = "#e8c26a"; ctx.fillText(round, 300, 40);
+  }
+  ctx.restore();
+}
 function banner(t1, t2) {
   const g = ctx.createLinearGradient(0, 4, 0, 46);
   g.addColorStop(0, "rgba(20,10,5,0.9)"); g.addColorStop(1, "rgba(50,25,10,0.9)");
   ctx.fillStyle = g; ctx.fillRect(0, 4, 600, 42);
   ctx.fillStyle = "#e8c26a"; ctx.fillRect(0, 4, 600, 2); ctx.fillRect(0, 44, 600, 2);
-  ctx.textAlign = "center"; ctx.font = "900 24px 'Noto Serif TC', serif";
-  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.lineJoin = "round";
   const txt = t2 ? t1 + "　" + t2 : t1;
+  ctx.textAlign = "center"; ctx.font = "900 24px 'Noto Serif TC', serif";
+  const w = ctx.measureText(txt).width;                  // 字太長就自動縮小，不超出畫面
+  if (w > 570) ctx.font = "900 " + Math.floor(24 * 570 / w) + "px 'Noto Serif TC', serif";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.lineJoin = "round";
   ctx.strokeText(txt, 300, 34); ctx.fillStyle = "#f6dc9a"; ctx.fillText(txt, 300, 34);
 }
 
@@ -1747,7 +1787,7 @@ var Net = (() => {
     if (!N.conn || state === "setup") return;
     send({ t: "s", mid, ms: r1(midShown), st: state, w: winner, s1: score1, s2: score2, sh: shake, p1: r1(pulse1), p2: r1(pulse2),
            g1: gauge1, g2: gauge2, u1: stun1, u2: stun2, fz: freeze, fm: freezeMax, sp: special, hl: hitsLeft,
-           fl: r1(flash), po: r1(pop), su: sup, hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
+           fl: r1(flash), po: r1(pop), su: sup, ct: countT, gf: goFx, hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
            k: sparks.map(s => [Math.round(s.x), Math.round(s.y), Math.round(s.life), s.c]) });
   };
   N.guestFrame = () => {
@@ -1759,7 +1799,7 @@ var Net = (() => {
     const m = snap; if (!m) { updateBars(); return; }
     mid = m.mid; midShown = m.ms; state = m.st; winner = m.w; shake = m.sh; pulse1 = m.p1; pulse2 = m.p2;
     gauge1 = m.g1; gauge2 = m.g2; stun1 = m.u1; stun2 = m.u2; freeze = m.fz; freezeMax = m.fm; special = m.sp; hitsLeft = m.hl;
-    flash = m.fl; pop = m.po; sup = m.su || 0; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
+    flash = m.fl; pop = m.po; sup = m.su || 0; countT = m.ct || 0; goFx = m.gf || 0; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
     sparks = (m.k || []).map(a => ({ x: a[0], y: a[1], vx: 0, vy: 0, life: a[2], c: a[3] }));
     if (score1 !== m.s1 || score2 !== m.s2) { score1 = m.s1; score2 = m.s2; $("s1").textContent = score1; $("s2").textContent = score2; }
     setPos(); updateBars(); snap = null;
@@ -1800,7 +1840,7 @@ if (TOUCH) {
   document.querySelector(".card.r h3").textContent = "紅方（左邊）";
   document.querySelector(".card.b h3").textContent = "藍方（右邊）";
   $("sb1").textContent = "⚡ 絕技"; $("sb2").textContent = "⚡ 絕技";
-  document.querySelector(".tip").textContent = "狂點推擊鈕把對方推出擂台！怒氣滿 1 格可以放絕技，累積到 2 格會變成更強的「奧義」。對手放絕技時答對題目就能格擋，奧義要連續答對 2 題。題庫可以在選手設定上方複選。";
+  document.querySelector(".tip").textContent = "狂點推擊鈕把對方推出擂台！怒氣滿 1 格可以放絕技，累積到 2 格會變成更強的「奧義」。對手放絕技時答對題目就能格擋，奧義要連續答對 2 題。每場開始前會倒數 3 秒，五戰三勝。題庫可以在選手設定上方複選。";
   document.addEventListener("contextmenu", e => e.preventDefault());
   document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
 }

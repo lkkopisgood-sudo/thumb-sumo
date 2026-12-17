@@ -1,5 +1,5 @@
 // 讓遊戲裝到主畫面後，沒網路也能打開
-const CACHE = "thumb-sumo-v6";
+const CACHE = "thumb-sumo-v7";
 const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./peerjs.min.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
