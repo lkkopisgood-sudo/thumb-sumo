@@ -1872,10 +1872,11 @@ var Net = (() => {
     if (!wasHost) leave();
     refreshSetup();
   }
-  function leave() {
-    if (N.conn) try { N.conn.close(); } catch (e) {}
-    if (N.peer) try { N.peer.destroy(); } catch (e) {}
+  function leave() {                               // 先清掉狀態再關連線，關閉事件才不會把提示訊息蓋掉
+    const c = N.conn, pr = N.peer;
     N.conn = N.peer = null; N.role = null; N.me = 0; snap = null;
+    if (c) try { c.close(); } catch (e) {}
+    if (pr) try { pr.destroy(); } catch (e) {}
   }
 
   function sendCfg(both) {
