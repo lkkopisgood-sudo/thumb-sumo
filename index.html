@@ -363,6 +363,9 @@ let gauge1 = 0, gauge2 = 0, stun1 = 0, stun2 = 0;
 let freeze = 0, freezeMax = 1, special = 0, hitsLeft = 0, hitTimer = 0;
 let flash = 0, pop = 0, sparks = [];
 let sup = 0;          // 1 = 這次放的是滿 2 格的「奧義」
+// 用奧義把對手推出場：輸家被翻進觀眾席
+const KO_FLY = 50;    // 飛行幀數（約 0.8 秒）
+var ko = 0, koX = 300, koWin = 0, koBy = 0;
 const GMAX = 200;     // 怒氣最多累積 2 格
 const REMATCH = 210;  // 分出勝負後約 3.5 秒內不能開下一局，讓大家看完搖屁股
 function curSkill() { return sup ? P[special].type.ult : P[special].type.skill; }
@@ -497,6 +500,18 @@ const Sound = (() => {
       while (t < sec - 0.05) { tone(170, 0.15, { to: 70, vol: 0.28, at: t }); t += gap; gap = Math.max(0.05, gap * 0.85); }
       noise(sec, { ft: "bandpass", f: 300, fto: 3200, q: 2, vol: 0.22, a: sec * 0.85 });
     },
+    whoosh() {                                   // 被奧義轟飛：咻～～
+      if (!ac) return;
+      noise(1.1, { ft: "bandpass", f: 350, fto: 3200, q: 2.5, vol: 0.45, a: 0.25 });
+      tone(260, 0.9, { type: "triangle", to: 1300, slide: 0.8, vol: 0.12 });
+    },
+    crash() {                                    // 摔進觀眾席：碰！＋觀眾尖叫
+      if (!ac) return;
+      tone(80, 1.0, { to: 28, slide: 0.7, vol: 0.9 });
+      noise(0.7, { f: 2400, fto: 120, vol: 0.7 });
+      [0.05, 0.12, 0.2, 0.31].forEach(at => noise(0.06, { ft: "bandpass", f: 900 + Math.random() * 1500, q: 2, vol: 0.35, at }));   // 椅子翻倒
+      noise(1.2, { ft: "bandpass", f: 1500, fto: 2600, q: 1.5, vol: 0.25, a: 0.08, at: 0.1 });   // 「哇！」
+    },
     hit(last) {                                  // 命中：轟！
       if (!ac) return;
       const v = last ? 1 : 0.55;
@@ -543,7 +558,7 @@ document.addEventListener("keydown", () => Sound.init(), true);
 const CELE = 40;      // 勝負判定後幾幀開始慶祝（等擊飛畫面播完）
 
 function setPos() { p1x = midShown - P[1].type.r; p2x = midShown + P[2].type.r; }
-function reset() { mid = midShown = 300; winner = 0; gauge1 = gauge2 = stun1 = stun2 = freeze = special = hitsLeft = 0; blockFx = 0; if (typeof closeQuiz === "function" && quiz) closeQuiz(); hitstop = slow = overTick = 0; sup = 0; sparks = []; setPos(); }
+function reset() { mid = midShown = 300; winner = 0; gauge1 = gauge2 = stun1 = stun2 = freeze = special = hitsLeft = 0; blockFx = 0; if (typeof closeQuiz === "function" && quiz) closeQuiz(); hitstop = slow = overTick = 0; sup = 0; ko = koWin = koBy = 0; sparks = []; setPos(); }
 reset();
 
 function start() {
@@ -982,7 +997,7 @@ function doHit() {                               // 絕技的每一擊
   hitTimer = 9;
   hitstop = last ? (sk.hits === 1 ? 20 : 14) : 6;   // 命中瞬間畫面停住，讓人看清楚
   slow = 50;                                         // 之後用慢動作把對手推出去
-  if (last) { special = 0; sup = 0; }
+  if (last) { if (sup) { koWin = 150; koBy = p; } special = 0; sup = 0; }
 }
 
 function updateBars() {
@@ -1007,6 +1022,7 @@ function checkWin() {
 }
 
 function endGame(w) {
+  if (koWin > 0 && koBy === w) { ko = 3 - w; koX = ko === 1 ? p1x : p2x; mid = 300; slow = 90; Sound.whoosh(); }   // 贏家走回中央慶祝，讓出觀眾席的視野   // 奧義出局：準備起飛
   winner = w; state = "over"; hitsLeft = 0; special = 0;
   sup = 0;
   if (w === 1) score1++; else score2++;
@@ -1027,8 +1043,14 @@ function update() {
   midShown += (mid - midShown) * (slow > 0 ? 0.11 : 0.35);
   if (slow > 0) slow--;
   setPos();
+  if (koWin > 0) koWin--;
   if (state === "over") {
     overTick++;
+    if (ko && overTick === KO_FLY) {               // 落地：碰！觀眾席炸開
+      const q = koPose(); Sound.crash(); shake = 16; flash = 0.4;
+      for (let i = 0; i < 36; i++) sparks.push({ x: q.x, y: q.y, vx: (Math.random() - 0.5) * 10, vy: -Math.random() * 7,
+        life: 25 + Math.random() * 25, c: ["#ffd84a", "#c9a67a", "#ffffff", "#8a6a4a"][i % 4] });
+    }
     const ct = overTick - CELE;                  // 慶祝時每扭一下屁股就「啵嚶」一聲
     if (ct > 0 && ct % 12 === 0 && ct <= 12 * 16) Sound.boing((ct / 12) % 2 === 1);
     if (overTick === CHAMP_AT && matchOver()) Sound.champion();
@@ -1227,7 +1249,9 @@ function drawScene() {
 
   // 觀眾席（越後排越暗、越小）；有人得分或放大招時大家會激動
   const excite = state === "over" ? 1 : Math.min(1, pop * 1.4 + (freeze > 0 ? 0.4 : 0));
+  let koDrawn = false;
   CROWD.forEach(p => {
+    if (!koDrawn && p.row === 2 && ko && state === "over" && overTick >= KO_FLY) { ctx.globalAlpha = 1; drawKO(); koDrawn = true; }
     const bob = Math.sin(ftick * (0.12 + excite * 0.25) + p.ph) * (0.8 + excite * 3.2);
     const x = p.x, y = p.y - Math.max(0, bob) * (p.arms ? 1 : 0.6), sc = p.s;
     ctx.globalAlpha = 0.55 + p.row * 0.2;
@@ -1311,12 +1335,29 @@ function lighting() {                               // 四周暗角，把視線�
   ctx.fillStyle = v; ctx.fillRect(0, 0, 600, 300);
 }
 
+function koPose() {                                // 被翻飛的位置：高高拋起、轉三圈半，頭下腳上栽進觀眾席
+  const p = ko, sc = P[p].type.scale, away = p === 2 ? 1 : -1, t = overTick, k = Math.min(1, t / KO_FLY);
+  const x1 = Math.max(60, Math.min(540, koX + away * 150)), y0 = GROUND - 85 * sc, y1 = 140;
+  const e = k * (2 - k);                           // 先快後慢
+  let rot = away * e * Math.PI * 3;
+  if (k >= 1) rot += Math.sin((t - KO_FLY) * 0.35) * 0.18 * Math.exp(-(t - KO_FLY) / 40);   // 落地後晃一晃
+  return { x: koX + (x1 - koX) * e, y: y0 + (y1 - y0) * k - Math.sin(Math.PI * k) * 120, s: sc * (1 - 0.55 * k), rot, landed: k >= 1, x1, y1 };
+}
+function drawKO() {
+  const q = koPose(), p = ko, dir = p === 1 ? 1 : -1;
+  ctx.save();
+  ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.scale(dir * q.s, q.s); ctx.translate(0, 85 - GROUND);
+  sumoBody(p === 1 ? "#e0463a" : "#2f6fb5")(0, true, null); sumoArm(0, true, null);
+  ctx.restore();
+}
 function drawBody(p) {
+  if (ko === p && state === "over") return;        // 被翻飛的人另外畫
   const lost = state === "over" && winner === (p === 1 ? 2 : 1), sc = P[p].type.scale;
   if (p === 1) fighter(p1x, 1, pulse1, lost, sumoBody("#e0463a"), sc, celeWiggle(1));
   else fighter(p2x, -1, pulse2, lost, sumoBody("#2f6fb5"), sc, celeWiggle(2));
 }
 function drawArm(p) {
+  if (ko === p && state === "over") return;
   const lost = state === "over" && winner === (p === 1 ? 2 : 1), sc = P[p].type.scale;
   if (p === 1) fighter(p1x, 1, pulse1, lost, sumoArm, sc, celeWiggle(1));
   else fighter(p2x, -1, pulse2, lost, sumoArm, sc, celeWiggle(2));
@@ -1412,6 +1453,7 @@ function draw() {
 
   ctx.fillStyle = "rgba(0,0,0,0.25)";              // 影子
   [[p1x, 1], [p2x, 2]].forEach(([px, p]) => {
+    if (ko === p && state === "over") return;
     ctx.beginPath(); ctx.ellipse(px, GROUND + 3, 52 * P[p].type.scale, 7, 0, 0, Math.PI * 2); ctx.fill();
   });
 
@@ -1426,9 +1468,22 @@ function draw() {
   if (hide !== 2) drawBody(2);
   if (hide !== 1) drawArm(1);                      // 手臂畫在最上層，才看得出推到對方身上
   if (hide !== 2) drawArm(2);                          // 手臂畫在最上層，才看得出推到對方身上
-  if (stun1 > 0) stars(p1x, 1, P[1].type.scale);
-  if (stun2 > 0) stars(p2x, -1, P[2].type.scale);
-  nameplate(p1x, 1); nameplate(p2x, 2);
+  const koNow = ko && state === "over";
+  if (stun1 > 0 && !(koNow && ko === 1)) stars(p1x, 1, P[1].type.scale);
+  if (stun2 > 0 && !(koNow && ko === 2)) stars(p2x, -1, P[2].type.scale);
+  if (!(koNow && ko === 1)) nameplate(p1x, 1);
+  if (!(koNow && ko === 2)) nameplate(p2x, 2);
+  if (koNow && overTick < KO_FLY) drawKO();        // 飛行中畫在最前面
+  if (koNow && overTick >= KO_FLY && overTick < KO_FLY + 150) {   // 「飛進觀眾席！」
+    const q = koPose(), t = overTick - KO_FLY, sz = 26 + Math.max(0, 10 - t) * 2;
+    ctx.save(); ctx.textAlign = "center"; ctx.lineJoin = "round";
+    ctx.globalAlpha = Math.min(1, (KO_FLY + 150 - overTick) / 30);
+    ctx.font = "900 " + sz + "px 'Noto Serif TC', serif";
+    const tx = Math.max(110, Math.min(490, q.x1));
+    ctx.lineWidth = 7; ctx.strokeStyle = "#2a1206"; ctx.strokeText("飛進觀眾席！", tx, 92);
+    ctx.fillStyle = "#ffd84a"; ctx.fillText("飛進觀眾席！", tx, 92);
+    ctx.restore();
+  }
   if (state === "over" && overTick > CELE) {       // 慶祝特效：飄音符、「扭～扭～」
     const wx = winner === 1 ? p1x : p2x, d = winner === 1 ? 1 : -1, t = overTick - CELE;
     ctx.textAlign = "center"; ctx.font = "bold 22px sans-serif";
@@ -1874,7 +1929,7 @@ var Net = (() => {
     if (!N.conn || state === "setup") return;
     send({ t: "s", mid, ms: r1(midShown), st: state, w: winner, s1: score1, s2: score2, sh: shake, p1: r1(pulse1), p2: r1(pulse2),
            g1: gauge1, g2: gauge2, u1: stun1, u2: stun2, fz: freeze, fm: freezeMax, sp: special, hl: hitsLeft,
-           fl: r1(flash), po: r1(pop), su: sup, ct: countT, gf: goFx, hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
+           fl: r1(flash), po: r1(pop), su: sup, ko, kx: Math.round(koX), ct: countT, gf: goFx, hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
            k: sparks.map(s => [Math.round(s.x), Math.round(s.y), Math.round(s.life), s.c]) });
   };
   N.guestFrame = () => {
@@ -1886,7 +1941,7 @@ var Net = (() => {
     const m = snap; if (!m) { updateBars(); return; }
     mid = m.mid; midShown = m.ms; state = m.st; winner = m.w; shake = m.sh; pulse1 = m.p1; pulse2 = m.p2;
     gauge1 = m.g1; gauge2 = m.g2; stun1 = m.u1; stun2 = m.u2; freeze = m.fz; freezeMax = m.fm; special = m.sp; hitsLeft = m.hl;
-    flash = m.fl; pop = m.po; sup = m.su || 0; countT = m.ct || 0; goFx = m.gf || 0; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
+    flash = m.fl; pop = m.po; sup = m.su || 0; ko = m.ko || 0; koX = m.kx || 300; countT = m.ct || 0; goFx = m.gf || 0; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
     sparks = (m.k || []).map(a => ({ x: a[0], y: a[1], vx: 0, vy: 0, life: a[2], c: a[3] }));
     if (score1 !== m.s1 || score2 !== m.s2) { score1 = m.s1; score2 = m.s2; $("s1").textContent = score1; $("s2").textContent = score2; }
     setPos(); updateBars(); snap = null;
