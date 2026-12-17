@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1e120c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="拇指相撲">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>拇指相撲</title>
+<meta name="claude:search" content="兩人同一支手機對戰的拇指相撲遊戲。左右兩邊各有大按鈕，狂點把對手推出土俵，怒氣滿了可放絕技，防守方答對國小英文題就能格擋。日式相撲場館的深色畫面，有音效與背景音樂。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+  :root { --gold: #e8c26a; --paper: #f3e2c0; --wood: #6b3f22; --red: #d8402f; --blue: #2f6fb5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px 12px 24px; text-align: center; color: var(--paper);
+         font-family: "Noto Serif TC", "Microsoft JhengHei", serif;
+         background: radial-gradient(ellipse at 50% 0%, #4a2c1c 0%, #1e120c 60%, #120a06 100%) fixed; min-height: 100vh; }
+  h1 { margin: 4px 0 10px; font-size: 34px; font-weight: 900; letter-spacing: 6px; color: var(--gold);
+       text-shadow: 0 2px 0 #7a4a12, 0 0 18px rgba(232,194,106,.35); }
+  h1 small { display: block; font-size: 12px; letter-spacing: 8px; color: #b99a70; font-weight: 600; }
+  .mute { font-size: 18px; vertical-align: middle; border: 2px solid var(--gold); border-radius: 50%; width: 40px; height: 40px;
+          background: rgba(0,0,0,.35); cursor: pointer; margin-left: 6px; }
+  .stage { max-width: 640px; margin: 0 auto; }
+  canvas { display: block; width: 100%; max-width: 640px; aspect-ratio: 2 / 1; margin: 0 auto; border-radius: 14px;
+           border: 4px solid #8a5a1f; box-shadow: 0 0 0 2px #2a170c, 0 14px 34px rgba(0,0,0,.65); touch-action: manipulation; background: #1a100a; }
+  [hidden] { display: none !important; }
+
+  /* 記分與怒氣 */
+  #hud { max-width: 640px; margin: 0 auto 10px; }
+  .score { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; }
+  .plate { min-width: 150px; padding: 6px 14px; border-radius: 8px; font-weight: 900; font-size: 18px; color: #2a170c;
+           background: linear-gradient(#f6e6c4, #dcc394); border: 2px solid var(--wood); box-shadow: 0 3px 0 #3d2412; }
+  .plate.r { border-left: 10px solid var(--red); } .plate.b { border-right: 10px solid var(--blue); }
+  .pts { font-size: 30px; font-weight: 900; color: var(--gold); min-width: 90px; text-shadow: 0 2px 0 #000; }
+  .red { color: var(--red); } .blue { color: var(--blue); }
+  .bars { display: flex; gap: 12px; }
+  .bar { flex: 1; position: relative; height: 24px; background: rgba(0,0,0,.5); border: 2px solid #8a5a1f; border-radius: 12px; overflow: hidden; }
+  .bar .fill { height: 100%; width: 0; transition: width .08s; }
+  .bar.r .fill { background: linear-gradient(90deg, #8f1f14, #ff6a4a); }
+  .bar.b .fill { background: linear-gradient(270deg, #123c70, #4aa0ff); margin-left: auto; }
+  .bar span { position: absolute; inset: 0; line-height: 20px; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  .bar.full { border-color: var(--gold); animation: glow .4s infinite alternate; }
+  @keyframes glow { from { box-shadow: 0 0 0 var(--gold); } to { box-shadow: 0 0 16px 3px var(--gold); } }
+
+  /* 操作按鈕 */
+  .btns { display: flex; gap: 14px; justify-content: center; margin-top: 14px; }
+  .btns .col { display: flex; flex-direction: column; gap: 8px; width: 170px; }
+  .btns button { font-family: inherit; font-weight: 900; border: 0; border-radius: 12px; color: #fff; cursor: pointer; transition: transform .05s; }
+  .btns button:active { transform: translateY(3px); box-shadow: none !important; }
+  #b1, #b2 { height: 66px; font-size: 19px; }
+  #b1 { background: linear-gradient(#ef5a45, #b52a1c); box-shadow: 0 4px 0 #6e1209; }
+  #b2 { background: linear-gradient(#4a8ad6, #22528f); box-shadow: 0 4px 0 #0f2d55; }
+  .btns button.sp { height: 44px; font-size: 16px; color: #3a2200; background: linear-gradient(#ffe27a, #e09a10); box-shadow: 0 4px 0 #8a5a00; }
+  p.tip { color: #b99a70; font-size: 14px; margin: 12px auto 6px; max-width: 560px; line-height: 1.6; }
+  .back { font-family: inherit; padding: 6px 16px; border: 2px solid #8a5a1f; border-radius: 8px; background: rgba(0,0,0,.3); color: var(--paper); cursor: pointer; }
+
+  /* 選手設定 */
+  #setup { max-width: 680px; margin: 14px auto 0; }
+  #setup h2 { margin: 6px 0 12px; color: var(--gold); letter-spacing: 4px; }
+  .cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .card { flex: 1; min-width: 290px; text-align: left; padding: 12px 14px; border-radius: 12px;
+          background: rgba(20,12,8,.7); border: 2px solid #5a3a22; }
+  .card.r { border-top: 6px solid var(--red); } .card.b { border-top: 6px solid var(--blue); }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card.r h3 { color: #ff8a74; } .card.b h3 { color: #7ab8ff; }
+  .card input { font-family: inherit; font-size: 18px; font-weight: 900; padding: 4px 10px; width: 8em; color: #2a170c;
+                background: var(--paper); border: 2px solid var(--wood); border-radius: 8px; }
+  .types { display: flex; gap: 8px; margin: 12px 0 10px; }
+  .tb { flex: 1; font-family: inherit; border: 2px solid #5a3a22; background: rgba(255,255,255,.05); border-radius: 10px;
+        padding: 6px 4px; cursor: pointer; font-size: 13px; color: #b99a70; }
+  .tb b { display: block; font-size: 26px; color: var(--paper); }
+  .tb.on { border-color: var(--gold); background: rgba(232,194,106,.18); color: var(--gold); box-shadow: 0 0 10px rgba(232,194,106,.35); }
+  .info { font-size: 13px; line-height: 1.8; color: #d9c6a2; min-height: 4.6em; }
+  .info b { color: var(--gold); }
+  #startBtn { margin-top: 16px; font-family: inherit; font-size: 22px; font-weight: 900; letter-spacing: 4px; padding: 12px 46px; border: 0; border-radius: 12px;
+              color: #fff; background: linear-gradient(#ef5a45, #b52a1c); box-shadow: 0 5px 0 #6e1209; cursor: pointer; }
+  #startBtn:active { transform: translateY(4px); box-shadow: none; }
+  /* 格擋答題 */
+  .wrap { position: relative; max-width: 640px; margin: 0 auto; }
+  #quiz { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10px; }
+  .qcard { width: min(92%, 470px); background: linear-gradient(#2a170c, #160c06); border: 3px solid var(--gold); border-radius: 14px;
+           padding: 12px 16px 14px; box-shadow: 0 0 30px rgba(232,194,106,.45); animation: qin .25s ease-out; }
+  @keyframes qin { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .qhead { font-size: 15px; font-weight: 900; color: var(--gold); letter-spacing: 2px; }
+  .qhead.r { color: #ff8a74; } .qhead.b { color: #7ab8ff; }
+  .qtimer { height: 8px; margin: 8px 0 4px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .qtimer div { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5a3a, #ffd84a); }
+  .qsec { font-size: 12px; color: #b99a70; }
+  .qsec.hurry { color: #ff6a4a; font-weight: 900; }
+  .qtext { font-family: "Noto Serif TC", sans-serif; font-size: 22px; font-weight: 900; margin: 6px 0 10px; color: #fff; line-height: 1.4; }
+  .qopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .qopts button { font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; padding: 9px 6px; border-radius: 10px; cursor: pointer;
+                  border: 2px solid #8a5a1f; background: var(--paper); color: #2a170c; box-shadow: 0 3px 0 #3d2412; }
+  .qopts button kbd { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 4px; border-radius: 5px; background: #2a170c; color: var(--gold); font-size: 14px; }
+  .qopts button.ok { background: #6fd36f; border-color: #1f7a1f; }
+  .qopts button.ng { background: #ff8a7a; border-color: #8f1f14; }
+  .qresult { margin-top: 10px; font-size: 22px; font-weight: 900; min-height: 1.4em; }
+  .qresult.ok { color: #8cff8c; } .qresult.ng { color: #ff8a74; }
+
+  /* ===== 手機觸控版 ===== */
+  body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+               overscroll-behavior: none; touch-action: manipulation;
+               padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  body.touch input { -webkit-user-select: text; user-select: text; }
+  body.touch .qopts button kbd { display: none; }
+  body.touch .btns button, body.touch .back, body.touch .mute { touch-action: none; }
+  #rotateTip { display: none; }
+
+  /* 比賽中：整個畫面變成遊戲機 */
+  body.touch.ingame { position: fixed; inset: 0; overflow: hidden; display: grid; gap: 8px; align-content: stretch; }
+  body.touch.ingame h1 { position: fixed; z-index: 5; margin: 0; font-size: 0; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right)); }
+  body.touch.ingame h1 small { display: none; }
+  body.touch.ingame .mute { width: 36px; height: 36px; font-size: 16px; margin: 0; }
+  body.touch.ingame #controls, body.touch.ingame .btns { display: contents; }
+  body.touch.ingame .tip { display: none; }
+  body.touch.ingame .back { position: fixed; z-index: 5; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left));
+                            padding: 4px 10px; font-size: 13px; background: rgba(0,0,0,.55); }
+  body.touch.ingame #hud { grid-area: hud; width: 100%; max-width: none; margin: 0; align-self: end; }
+  body.touch.ingame .wrap { grid-area: wrap; max-width: none; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  body.touch.ingame canvas { max-width: none; width: auto; height: auto; max-height: 100%; max-width: 100%; border-width: 3px; border-radius: 10px; }
+  body.touch.ingame .btns .col { width: auto; min-height: 0; margin: 0; gap: 8px; }
+  body.touch.ingame .btns .col:first-child { grid-area: red; }
+  body.touch.ingame .btns .col:last-child { grid-area: blue; }
+  body.touch.ingame #b1, body.touch.ingame #b2 { flex: 1 1 auto; height: auto; min-height: 70px; font-size: 22px; border-radius: 18px; line-height: 1.25; }
+  body.touch.ingame .btns button.sp { flex: 0 0 auto; height: 64px; font-size: 18px; border-radius: 14px; opacity: .45; filter: grayscale(.7); }
+  body.touch.ingame .btns button.sp.ready { opacity: 1; filter: none; animation: spReady .5s infinite alternate; }
+  @keyframes spReady { from { box-shadow: 0 4px 0 #8a5a00, 0 0 0 rgba(255,214,90,0); } to { box-shadow: 0 4px 0 #8a5a00, 0 0 22px 6px rgba(255,214,90,.8); } }
+  body.touch.ingame .score { gap: 8px; margin-bottom: 5px; }
+  body.touch.ingame .plate { min-width: 0; flex: 1; max-width: 200px; font-size: 14px; padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch.ingame .pts { font-size: 22px; min-width: 64px; }
+  body.touch.ingame .bar { height: 20px; } body.touch.ingame .bar span { line-height: 16px; font-size: 12px; }
+
+  /* 直向：上面是擂台，下面左右兩大顆按鈕 */
+  @media (orientation: portrait) {
+    body.touch.ingame { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr;
+                        grid-template-areas: "tip tip" "hud hud" "wrap wrap" "red blue"; padding-top: max(52px, env(safe-area-inset-top)); }
+    body.touch.ingame #rotateTip { display: block; grid-area: tip; margin: 0; font-size: 13px; color: #b99a70; }
+  }
+  /* 橫向：紅方在左、藍方在右，擂台在中間 */
+  @media (orientation: landscape) {
+    body.touch.ingame { grid-template-columns: minmax(110px, 1fr) auto minmax(110px, 1fr); grid-template-rows: auto 1fr;
+                        grid-template-areas: "red hud blue" "red wrap blue"; padding-top: max(8px, env(safe-area-inset-top)); }
+    body.touch.ingame .btns .col { padding-top: 40px; }
+    body.touch.ingame #hud { width: min(62vw, calc((100dvh - 110px) * 2)); }
+    body.touch.ingame canvas { width: min(62vw, calc((100dvh - 110px) * 2)); max-height: none; }
+  }
+
+  /* 答題：蓋滿整個螢幕，字放大、好點 */
+  body.touch #quiz { position: fixed; z-index: 20; background: rgba(0,0,0,.6); }
+  body.touch .qcard { width: min(94vw, 560px); max-height: 96dvh; overflow: auto; }
+  body.touch .qopts button { padding: 14px 6px; font-size: 20px; touch-action: manipulation; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    body.touch .qcard { padding: 8px 12px 10px; }
+    body.touch .qtext { font-size: 18px; margin: 4px 0 6px; }
+    body.touch .qopts button { padding: 9px 6px; font-size: 18px; }
+    body.touch .qresult { margin-top: 6px; font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<h1>拇指相撲 <button id="muteBtn" type="button" class="mute">🔊</button><small>THUMB SUMO</small></h1>
+<p id="rotateTip">📱 把手機橫放，兩個人一人拿一邊更好玩！</p>
+<div id="hud" hidden>
+  <div class="score"><span class="plate r" id="nm1">阿福</span><span class="pts"><span id="s1">0</span> : <span id="s2">0</span></span><span class="plate b" id="nm2">春仔</span></div>
+  <div class="bars">
+    <div class="bar r"><div class="fill" id="g1"></div><span id="t1">怒氣 0%</span></div>
+    <div class="bar b"><div class="fill" id="g2"></div><span id="t2">怒氣 0%</span></div>
+  </div>
+</div>
+<div class="wrap">
+  <canvas id="game" width="1200" height="600"></canvas>
+  <div id="quiz" hidden>
+    <div class="qcard">
+      <div class="qhead" id="qhead">🛡️ 格擋挑戰</div>
+      <div class="qtimer"><div id="qbar"></div></div>
+      <div class="qsec" id="qsec">剩下 10 秒</div>
+      <div class="qtext" id="qtext"></div>
+      <div class="qopts" id="qopts"></div>
+      <div class="qresult" id="qresult"></div>
+    </div>
+  </div>
+</div>
+
+<div id="setup">
+  <h2>選手設定</h2>
+  <div class="cards">
+    <div class="card r">
+      <h3 class="red">紅方（A 推、S 絕技、1~4 答題）</h3>
+      名字：<input id="n1" maxlength="6" value="阿福" autocomplete="off">
+      <div class="types" id="types1"></div>
+      <div class="info" id="info1"></div>
+    </div>
+    <div class="card b">
+      <h3 class="blue">藍方（L 推、K 絕技、7~0 答題）</h3>
+      名字：<input id="n2" maxlength="6" value="春仔" autocomplete="off">
+      <div class="types" id="types2"></div>
+      <div class="info" id="info2"></div>
+    </div>
+  </div>
+  <button id="startBtn" type="button">開始比賽</button>
+</div>
+
+<div id="controls" hidden>
+  <div class="btns">
+    <div class="col"><button id="b1">紅方：推！(A)</button><button id="sb1" class="sp">絕技 (S)</button></div>
+    <div class="col"><button id="b2">藍方：推！(L)</button><button id="sb2" class="sp">絕技 (K)</button></div>
+  </div>
+  <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿了就放絕技：紅方按 S，藍方按 K。對手放絕技時，答對英文題就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始／再來一局，按 M 開關聲音。</p>
+  <button id="backBtn" class="back" type="button">← 回選手設定</button>
+</div>
+
+<script>
+// 手機／平板：用手指操作（網址加 ?touch 可在電腦上強制開啟）
+const TOUCH = matchMedia("(pointer: coarse)").matches || /[?&]touch/.test(location.search);
+if (TOUCH) document.body.classList.add("touch");
+function buzz(p) { if (TOUCH && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} }
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// 三種體型：scale 體型大小、r 身體半徑（兩人接觸距離）、step 每按一下推多遠、
+// gain 怒氣累積速度、resist 被推時的承受倍率（越小越難被推）
+const TYPES = {
+  big: { label: "大", sub: "重量級", scale: 1.18, r: 64, step: 12, gain: 3, resist: 0.8,
+    stars: ["★★☆", "★★★", "★☆☆"],
+    skill: { name: "泰山壓頂", push: 150, hits: 1, stun: 55, freeze: 100, shake: 22,
+             desc: "蓄力最久，但一擊推開最遠（約 10 步），對手暈眩約 0.9 秒。" } },
+  mid: { label: "中", sub: "均衡型", scale: 1.0, r: 54, step: 15, gain: 4, resist: 1.0,
+    stars: ["★★☆", "★★☆", "★★☆"],
+    skill: { name: "怒濤張手", push: 120, hits: 1, stun: 45, freeze: 85, shake: 16,
+             desc: "最均衡的一擊，推開約 8 步，對手暈眩約 0.75 秒。" } },
+  small: { label: "小", sub: "敏捷型", scale: 0.86, r: 46, step: 18, gain: 5, resist: 1.15,
+    stars: ["★★★", "★☆☆", "★★★"],
+    skill: { name: "疾風連擊", push: 135, hits: 3, stun: 30, freeze: 65, shake: 10,
+             desc: "發招最快，連續三擊共推開約 9 步，暈眩較短（0.5 秒），怒氣也累積最快。" } }
+};
+const P = [null, { name: "阿福", type: TYPES.mid }, { name: "春仔", type: TYPES.mid }];
+const EDGE_L = 40, EDGE_R = 560;   // 擂台邊界
+
+// 兩根拇指始終貼在一起，mid 是它們的接觸點
+let mid = 300, midShown = 300;      // midShown 是畫面上平滑移動的位置
+let p1x, p2x, state = "setup", winner = 0;
+let score1 = 0, score2 = 0, shake = 0, pulse1 = 0, pulse2 = 0;
+
+// 絕技系統
+const GAIN_HIT = 1;    // 被推的一方也會累積怒氣（逆轉機會）
+let gauge1 = 0, gauge2 = 0, stun1 = 0, stun2 = 0;
+let freeze = 0, freezeMax = 1, special = 0, hitsLeft = 0, hitTimer = 0;
+let flash = 0, pop = 0, sparks = [];
+let hitstop = 0, slow = 0, overTick = 0;   // 命中停頓、慢動作計時、勝負後計時
+
+// ===== 音效與背景音樂（全部用 Web Audio 即時合成，不需要外部音檔）=====
+const Sound = (() => {
+  let ac = null, master, sfx, bgm, noiseBuf, muted = false;
+  let bgmOn = false, nextT = 0, stepN = 0, timer = null;
+  const BGM_VOL = 0.3, BEAT = 60 / 112 / 2;      // 112 BPM，八分音符
+  function init() {
+    const AC = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return;
+    if (!ac) {
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ac.destination);
+      sfx = ac.createGain(); sfx.gain.value = 0.9; sfx.connect(master);
+      bgm = ac.createGain(); bgm.gain.value = BGM_VOL; bgm.connect(master);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === "suspended") ac.resume();
+  }
+  function env(g, t, vol, a, dur) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  function tone(f, dur, o = {}) {                 // 單音：可滑音、可加低通濾波
+    if (!ac) return;
+    const t = ac.currentTime + (o.at || 0);
+    const osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = o.type || "sine"; osc.frequency.setValueAtTime(f, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.slide || dur));
+    env(g, t, o.vol || 0.3, o.a || 0.005, dur);
+    let node = osc;
+    if (o.lp) { const fl = ac.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = o.lp; osc.connect(fl); node = fl; }
+    node.connect(g); g.connect(o.dest || sfx);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  }
+  function noise(dur, o = {}) {                   // 噪音：拍打、爆炸、風聲、歡呼
+    if (!ac) return;
+    const t = ac.currentTime + (o.at || 0);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuf; src.loop = true;
+    f.type = o.ft || "lowpass"; f.frequency.setValueAtTime(o.f || 1000, t);
+    if (o.fto) f.frequency.exponentialRampToValueAtTime(o.fto, t + dur);
+    f.Q.value = o.q || 1;
+    env(g, t, o.vol || 0.3, o.a || 0.003, dur);
+    src.connect(f); f.connect(g); g.connect(o.dest || sfx);
+    src.start(t); src.stop(t + dur + 0.05);
+  }
+  const taiko = (at, vol, dest) => { tone(125, 0.4, { to: 45, slide: 0.3, vol, at, dest }); noise(0.08, { f: 700, vol: vol * 0.5, at, dest }); };
+  const rim = (at, vol, dest) => noise(0.03, { ft: "bandpass", f: 3200, q: 4, vol, at, dest });
+  const pluck = (f, at) => {                     // 三味線風格的撥弦
+    tone(f, 0.4, { type: "sawtooth", lp: 2400, vol: 0.11, a: 0.002, at, dest: bgm });
+    tone(f * 2, 0.15, { type: "triangle", vol: 0.04, a: 0.002, at, dest: bgm });
+  };
+
+  // 背景音樂：日本都節音階旋律 + 太鼓節奏，4 小節循環
+  const D4 = 293.7, E4 = 311.1, G4 = 392, A4 = 440, B4 = 466.2, D5 = 587.3, E5 = 622.3;
+  const MEL = [D5,0,A4,0,B4,A4,G4,0, A4,0,0,D4,G4,0,A4,0, B4,0,A4,G4,E4,0,D4,0, G4,A4,B4,0,E5,D5,0,0];
+  const DRUM = [1,0,0,1,0,0,1,0, 1,0,0,1,1,0,1,0];
+  function playStep(n, when) {
+    const at = when - ac.currentTime;
+    if (DRUM[n % 16]) taiko(at, n % 8 === 0 ? 0.5 : 0.3, bgm);
+    if (n % 4 === 2) rim(at, 0.18, bgm);
+    if (MEL[n]) pluck(MEL[n], at);
+  }
+  function tick() {
+    if (!ac || !bgmOn) return;
+    while (nextT < ac.currentTime + 0.15) { playStep(stepN, nextT); nextT += BEAT; stepN = (stepN + 1) % 32; }
+  }
+  function startBgm(delay = 0) {
+    if (!ac || bgmOn) return;
+    bgmOn = true; stepN = 0; nextT = ac.currentTime + 0.05 + delay;
+    bgm.gain.cancelScheduledValues(ac.currentTime); bgm.gain.setValueAtTime(BGM_VOL, ac.currentTime);
+    timer = setInterval(tick, 25);
+  }
+  function stopBgm() { bgmOn = false; clearInterval(timer); }
+  function duck(on, delay = 0) { if (ac) bgm.gain.setTargetAtTime(on ? 0.06 : BGM_VOL, ac.currentTime + delay, 0.15); }
+
+  return {
+    init, startBgm, stopBgm,
+    unduck() { duck(false); },
+    quiz() { [880, 1320].forEach((f, i) => tone(f, 0.25, { type: "square", lp: 3000, vol: 0.1, at: i * 0.12 })); },
+    tick() { tone(1500, 0.05, { type: "square", lp: 3000, vol: 0.08 }); },
+    block() {                                    // 格擋：金屬「鏘！」
+      if (!ac) return;
+      [1, 2.41, 3.9, 5.3].forEach((m, i) => tone(620 * m, 1.1, { type: "triangle", vol: 0.22 / (i + 1), a: 0.002 }));
+      noise(0.08, { ft: "highpass", f: 3000, vol: 0.4 });
+      tone(90, 0.4, { to: 50, vol: 0.5 });
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, { type: "triangle", vol: 0.12, at: 0.35 + i * 0.07 }));
+      duck(false, 0.8);
+    },
+    wrong() { tone(160, 0.45, { type: "sawtooth", lp: 900, vol: 0.18 }); tone(150, 0.45, { type: "sawtooth", lp: 900, vol: 0.18, at: 0.02 }); },
+    isMuted: () => muted,
+    setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; },
+    push() {                                     // 推擠：悶悶的撞擊聲
+      if (!ac) return;
+      tone(150 * (0.9 + Math.random() * 0.2), 0.11, { to: 60, vol: 0.45 });
+      noise(0.05, { f: 900, vol: 0.18 });
+    },
+    ready() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.2, { type: "triangle", vol: 0.15, at: i * 0.06 })); },
+    start() {                                    // 開賽：拍子木「喀、喀」
+      [0, 0.22].forEach(at => { tone(1900, 0.06, { type: "square", lp: 4000, vol: 0.12, at }); noise(0.05, { ft: "bandpass", f: 2600, q: 3, vol: 0.45, at }); });
+      startBgm(0.5);
+    },
+    charge(sec) {                                // 蓄力：銅鑼 + 越來越快的鼓聲 + 上升的風聲
+      if (!ac) return;
+      duck(true);
+      [1, 2.76, 5.4].forEach((m, i) => tone(110 * m, 2.5, { vol: 0.2 / (i + 1), a: 0.01 }));
+      let t = 0.3, gap = 0.22;
+      while (t < sec - 0.05) { tone(170, 0.15, { to: 70, vol: 0.28, at: t }); t += gap; gap = Math.max(0.05, gap * 0.85); }
+      noise(sec, { ft: "bandpass", f: 300, fto: 3200, q: 2, vol: 0.22, a: sec * 0.85 });
+    },
+    hit(last) {                                  // 命中：轟！
+      if (!ac) return;
+      const v = last ? 1 : 0.55;
+      tone(100, 0.9, { to: 30, slide: 0.6, vol: 0.9 * v });
+      noise(0.6, { f: 1800, fto: 150, vol: 0.7 * v });
+      noise(0.06, { ft: "highpass", f: 2000, vol: 0.4 * v });
+      if (last) {
+        [1568, 2093, 1568].forEach((f, i) => tone(f, 0.12, { type: "triangle", vol: 0.08, at: 0.5 + i * 0.12 }));
+        duck(false, 0.8);
+      }
+    },
+    win() {                                      // 勝利：太鼓 + 號角 + 觀眾歡呼
+      if (!ac) return;
+      stopBgm();
+      [0, 0.25, 0.5].forEach(at => taiko(at, 0.6));
+      [[D5, 0.7], [A4 * 2, 0.9], [D5 * 2, 1.1]].forEach(([f, at]) => tone(f, at === 1.1 ? 1.2 : 0.3, { type: "sawtooth", lp: 2500, vol: 0.12, at }));
+      noise(2.8, { ft: "bandpass", f: 1300, q: 0.6, vol: 0.3, a: 0.4 });
+    },
+    boing(up) { tone(up ? 330 : 260, 0.22, { type: "triangle", to: up ? 700 : 520, slide: 0.07, vol: 0.28 }); }
+  };
+})();
+// 瀏覽器規定要有使用者操作才能發出聲音，所以第一次點擊或按鍵時啟動
+document.addEventListener("pointerdown", () => Sound.init(), true);
+document.addEventListener("keydown", () => Sound.init(), true);
+
+const CELE = 40;      // 勝負判定後幾幀開始慶祝（等擊飛畫面播完）
+
+function setPos() { p1x = midShown - P[1].type.r; p2x = midShown + P[2].type.r; }
+function reset() { mid = midShown = 300; winner = 0; gauge1 = gauge2 = stun1 = stun2 = freeze = special = hitsLeft = 0; blockFx = 0; if (typeof closeQuiz === "function" && quiz) closeQuiz(); hitstop = slow = overTick = 0; sparks = []; setPos(); }
+reset();
+
+function start() {
+  if (state === "ready" || state === "over") { reset(); state = "playing"; Sound.start(); }
+}
+
+function locked() { return freeze > 0 || hitsLeft > 0 || hitstop > 0; }
+
+function push(player) {
+  if (state !== "playing" || locked()) return;
+  const me = P[player].type, foe = P[3 - player].type;
+  const was1 = gauge1, was2 = gauge2;
+  if (player === 1) {
+    if (stun1 > 0) return;                       // 暈眩中不能動
+    mid += me.step * foe.resist; pulse1 = 8;
+    gauge1 = Math.min(100, gauge1 + me.gain);
+    gauge2 = Math.min(100, gauge2 + GAIN_HIT);
+  } else {
+    if (stun2 > 0) return;
+    mid -= me.step * foe.resist; pulse2 = 8;
+    gauge2 = Math.min(100, gauge2 + me.gain);
+    gauge1 = Math.min(100, gauge1 + GAIN_HIT);
+  }
+  shake = 4;
+  Sound.push(); buzz(8);
+  if ((was1 < 100 && gauge1 >= 100) || (was2 < 100 && gauge2 >= 100)) Sound.ready();
+}
+
+function useSpecial(player) {
+  if (state !== "playing" || locked()) return;
+  if (player === 1 && (gauge1 < 100 || stun1 > 0)) return;
+  if (player === 2 && (gauge2 < 100 || stun2 > 0)) return;
+  if (player === 1) { gauge1 = 0; pulse1 = 10; } else { gauge2 = 0; pulse2 = 10; }
+  special = player;
+  freezeMax = freeze = P[player].type.skill.freeze;   // 先定格，演出發招畫面
+  Sound.charge(freezeMax / 60); buzz([40, 40, 80]);
+}
+
+// ===== 格擋答題：國小程度英文（單字 + 文法），第一個選項是正確答案，出題時會打亂 =====
+const QUESTIONS = [
+  ["「蘋果」的英文是？", "apple", "banana", "orange", "grape"],
+  ["「狗」的英文是？", "dog", "cat", "pig", "bird"],
+  ["「老師」的英文是？", "teacher", "student", "doctor", "farmer"],
+  ["「星期一」的英文是？", "Monday", "Sunday", "Friday", "Tuesday"],
+  ["「紅色」的英文是？", "red", "blue", "green", "yellow"],
+  ["「書」的英文是？", "book", "bag", "pen", "desk"],
+  ["「水」的英文是？", "water", "milk", "juice", "tea"],
+  ["「大的」的英文是？", "big", "small", "long", "tall"],
+  ["「眼睛」的英文是？", "eye", "ear", "nose", "mouth"],
+  ["「媽媽」的英文是？", "mother", "father", "sister", "brother"],
+  ["「十二」的英文是？", "twelve", "twenty", "eleven", "two"],
+  ["「冬天」的英文是？", "winter", "summer", "spring", "fall"],
+  ["「快樂的」的英文是？", "happy", "sad", "angry", "tired"],
+  ["「醫院」的英文是？", "hospital", "school", "library", "park"],
+  ["「早餐」的英文是？", "breakfast", "lunch", "dinner", "snack"],
+  ["「跑」的英文是？", "run", "jump", "swim", "fly"],
+  ["tiger 是什麼意思？", "老虎", "獅子", "猴子", "大象"],
+  ["kitchen 是什麼意思？", "廚房", "臥室", "浴室", "客廳"],
+  ["rainy 是什麼意思？", "下雨的", "晴朗的", "颳風的", "下雪的"],
+  ["chicken 是什麼意思？", "雞", "鴨", "魚", "牛"],
+  ["umbrella 是什麼意思？", "雨傘", "帽子", "雨衣", "鞋子"],
+  ["thirsty 是什麼意思？", "口渴的", "肚子餓的", "想睡的", "生氣的"],
+  ["Thursday 是什麼意思？", "星期四", "星期二", "星期三", "星期六"],
+  ["elephant 是什麼意思？", "大象", "長頸鹿", "斑馬", "熊"],
+  ["I ___ a student.", "am", "is", "are", "be"],
+  ["She ___ my sister.", "is", "am", "are", "be"],
+  ["They ___ my friends.", "are", "is", "am", "be"],
+  ["I have ___ egg.", "an", "a", "two", "many"],
+  ["This is ___ cat.", "a", "an", "two", "these"],
+  ["He ___ to school every day.", "goes", "go", "going", "gone"],
+  ["She ___ a red bike.", "has", "have", "is", "are"],
+  ["There ___ three books on the desk.", "are", "is", "am", "be"],
+  ["___ you like apples? Yes, I do.", "Do", "Does", "Are", "Is"],
+  ["___ he play basketball? Yes, he does.", "Does", "Do", "Is", "Are"],
+  ["I can ___ fast.", "run", "runs", "running", "ran"],
+  ["Yesterday I ___ to the park.", "went", "go", "goes", "going"],
+  ["one cat, two ___", "cats", "cat", "cates", "caties"],
+  ["one box, two ___", "boxes", "boxs", "box", "boxies"],
+  ["one child, two ___", "children", "childs", "childes", "child"],
+  ["What ___ is it? It's 3 o'clock.", "time", "day", "color", "name"],
+  ["How ___ are you? I'm ten.", "old", "many", "much", "tall"],
+  ["The ball is ___ the box. (在箱子裡)", "in", "on", "under", "at"],
+  ["Look! The boy ___ swimming now.", "is", "are", "am", "be"],
+  ["She likes ___ books.", "reading", "read", "reads", "to reading"],
+  ["My birthday is ___ May.", "in", "on", "at", "of"],
+  ["___ is your name? My name is Tom.", "What", "Who", "Where", "How"],
+  ["___ are you from? I'm from Taiwan.", "Where", "What", "Who", "When"],
+  ["This is my brother. ___ name is Ben.", "His", "Her", "He", "Him"],
+  ["Tom is ___ than Amy. (比較高)", "taller", "tall", "tallest", "more tall"],
+  ["We ___ dinner at six every day.", "eat", "eats", "eating", "is eat"],
+];
+var deck = [], quiz = null, blockFx = 0;   // 用 var：reset() 在宣告前就會被呼叫
+function nextQuestion() {
+  if (!deck.length) deck = QUESTIONS.map((_, i) => i).sort(() => Math.random() - 0.5);
+  const q = QUESTIONS[deck.pop()];
+  const opts = q.slice(1).map((t, i) => ({ t, ok: i === 0 })).sort(() => Math.random() - 0.5);
+  return { text: q[0], opts };
+}
+const QUIZ_KEYS = [null, ["1", "2", "3", "4"], ["7", "8", "9", "0"]];
+const QUIZ_TIME = 10000;
+
+function startQuiz() {                           // 蓄力結束：畫面停住，讓對手答題
+  const def = 3 - special, q = nextQuestion();
+  quiz = { def, q, t0: performance.now(), done: false, lastSec: 10 };
+  freeze = 1;                                     // 保持發招定格畫面
+  const $q = id => document.getElementById(id);
+  $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
+  $q("qhead").textContent = "🛡️ " + P[def].name + " 的格擋挑戰！答對就能擋下「" + P[special].type.skill.name + "」";
+  $q("qtext").textContent = q.text;
+  $q("qresult").textContent = ""; $q("qresult").className = "qresult";
+  const box = $q("qopts"); box.innerHTML = "";
+  q.opts.forEach((o, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>";
+    b.appendChild(document.createTextNode(o.t));
+    b.addEventListener("click", () => answerQuiz(i));
+    box.appendChild(b);
+  });
+  $q("quiz").hidden = false;
+  Sound.quiz();
+}
+
+function quizTick() {                             // 每一幀更新倒數
+  if (!quiz || quiz.done) return;
+  const left = Math.max(0, QUIZ_TIME - (performance.now() - quiz.t0));
+  const sec = Math.ceil(left / 1000);
+  document.getElementById("qbar").style.width = (left / QUIZ_TIME * 100) + "%";
+  const el = document.getElementById("qsec");
+  el.textContent = "剩下 " + sec + " 秒";
+  el.className = "qsec" + (sec <= 3 ? " hurry" : "");
+  if (sec < quiz.lastSec && sec <= 3 && sec > 0) Sound.tick();
+  quiz.lastSec = sec;
+  if (left <= 0) answerQuiz(-1);
+}
+
+function answerQuiz(i) {
+  if (!quiz || quiz.done) return;
+  quiz.done = true;
+  const opts = quiz.q.opts, ok = i >= 0 && opts[i].ok;
+  const btns = document.getElementById("qopts").children;
+  opts.forEach((o, k) => { if (o.ok) btns[k].classList.add("ok"); else if (k === i) btns[k].classList.add("ng"); });
+  const r = document.getElementById("qresult");
+  if (ok) { r.textContent = "答對了！格擋成功！"; r.className = "qresult ok"; Sound.block(); }
+  else {
+    r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + opts.find(o => o.ok).t;
+    r.className = "qresult ng"; Sound.wrong();
+  }
+  const cur = quiz;
+  setTimeout(() => {
+    if (quiz !== cur) return;                     // 中途回到設定畫面就不處理
+    closeQuiz();
+    freeze = 0;
+    if (ok) doBlock(); else { applyUltimate(); Sound.unduck(); }
+  }, ok ? 900 : 1600);
+}
+
+function closeQuiz() { quiz = null; document.getElementById("quiz").hidden = true; }
+
+function doBlock() {                              // 格擋成功：絕技被擋下，攻擊方被反震
+  const atk = special, def = 3 - atk;
+  if (atk === 1) { mid -= 30; stun1 = 40; pulse2 = 12; gauge2 = Math.min(100, gauge2 + 30); }
+  else { mid += 30; stun2 = 40; pulse1 = 12; gauge1 = Math.min(100, gauge1 + 30); }
+  special = 0; slow = 30; shake = 12; blockFx = 1; flash = 0.5;
+  for (let i = 0; i < 30; i++) {
+    sparks.push({ x: midShown, y: 140, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.9) * 9,
+                  life: 25 + Math.random() * 20, c: "#ffe07a" });
+  }
+}
+
+function applyUltimate() {                       // 定格結束，開始出招
+  hitsLeft = P[special].type.skill.hits; hitTimer = 0;
+}
+
+function doHit() {                               // 絕技的每一擊
+  const p = special, sk = P[p].type.skill, per = sk.push / sk.hits;
+  if (p === 1) { mid += per; pulse1 = 14; } else { mid -= per; pulse2 = 14; }
+  hitsLeft--;
+  const last = hitsLeft === 0;
+  if (last) { if (p === 1) stun2 = sk.stun; else stun1 = sk.stun; }
+  shake = sk.shake; flash = last ? 0.9 : 0.4; pop = 1;
+  Sound.hit(last);
+  const n = sk.hits === 1 ? 40 : 16;
+  for (let i = 0; i < n; i++) {
+    sparks.push({ x: midShown, y: 140, vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.9) * 10,
+                  life: 30 + Math.random() * 20, c: p === 1 ? "#ff8a6a" : "#7ab8ff" });
+  }
+  hitTimer = 9;
+  hitstop = last ? (sk.hits === 1 ? 20 : 14) : 6;   // 命中瞬間畫面停住，讓人看清楚
+  slow = 50;                                         // 之後用慢動作把對手推出去
+  if (last) special = 0;
+}
+
+function updateBars() {
+  [[1, gauge1, "S"], [2, gauge2, "K"]].forEach(([n, g, k]) => {
+    const fill = document.getElementById("g" + n);
+    fill.style.width = g + "%";
+    const full = g >= 100, nm = P[n].name;
+    document.getElementById("t" + n).textContent = full ? nm + "：絕技準備好了！" + (TOUCH ? "" : "按 " + k) : nm + " 怒氣 " + Math.floor(g) + "%";
+    fill.parentNode.classList.toggle("full", full);
+    document.getElementById("sb" + n).classList.toggle("ready", full);
+  });
+}
+
+function checkWin() {
+  if (mid + P[2].type.r > EDGE_R) endGame(1);
+  else if (mid - P[1].type.r < EDGE_L) endGame(2);
+}
+
+function endGame(w) {
+  winner = w; state = "over"; hitsLeft = 0; special = 0;
+  if (w === 1) score1++; else score2++;
+  document.getElementById("s1").textContent = score1;
+  document.getElementById("s2").textContent = score2;
+  Sound.win();
+}
+
+// 畫面位置平滑追上接觸點，推起來有「頂過去」的感覺
+function update() {
+  if (hitstop > 0) { hitstop--; flash *= 0.85; updateBars(); return; }   // 命中停頓：除了閃光外全部暫停
+  if (quiz) { quizTick(); updateBars(); return; }  // 答題中：整個遊戲暫停
+  if (freeze > 0) { freeze--; if (freeze === 0) startQuiz(); }
+  else if (hitsLeft > 0) { if (--hitTimer <= 0) doHit(); }
+  else { pulse1 *= 0.8; pulse2 *= 0.8; }
+  if (!locked()) { if (stun1 > 0) stun1--; if (stun2 > 0) stun2--; }
+  midShown += (mid - midShown) * (slow > 0 ? 0.11 : 0.35);
+  if (slow > 0) slow--;
+  setPos();
+  if (state === "over") {
+    overTick++;
+    const ct = overTick - CELE;                  // 慶祝時每扭一下屁股就「啵嚶」一聲
+    if (ct > 0 && ct % 12 === 0 && ct <= 12 * 16) Sound.boing((ct / 12) % 2 === 1);
+  }
+  flash *= 0.85; pop *= 0.93; blockFx *= 0.965;
+  sparks.forEach(sp => { sp.x += sp.vx; sp.y += sp.vy; sp.vy += 0.4; sp.life--; });
+  sparks = sparks.filter(sp => sp.life > 0);
+  updateBars();
+  if (state === "playing" && !locked()) checkWin();
+}
+
+// ===== 繪圖 =====
+const SKIN = "#f0bf91", SKIN_DK = "#d49a68", LINE = "#6b3f22", HAIR = "#241811";
+const GROUND = 235;
+
+function blob(cx, cy, rx, ry, fill) {          // 帶外框的橢圓
+  ctx.fillStyle = LINE;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx + 2.5, ry + 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function limb(pts, w, color) {                  // 帶外框的粗線（手腳）
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.strokeStyle = LINE; ctx.lineWidth = w + 5; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+  ctx.lineCap = "butt";
+}
+
+// 把座標系搬到選手身上：dir=1 面向右、dir=-1 面向左，繞腳底傾斜
+function fighter(x, dir, pulse, lost, fn, sc, cw) {
+  ctx.save();
+  if (cw !== null) {                             // 慶祝：轉身背對輸家、彎腰翹屁股、一跳一跳
+    const hop = Math.abs(cw) * 4;
+    ctx.translate(x - dir * 40 * sc, GROUND - hop);   // 往自己那邊跳開一點
+    ctx.scale(-dir * sc, sc);
+    ctx.rotate(0.42);
+  } else {
+    ctx.translate(x, GROUND);
+    ctx.scale(dir * sc, sc);
+    ctx.rotate(lost ? -0.22 : 0.03 + pulse * 0.006);
+  }
+  ctx.translate(0, -GROUND);
+  fn(pulse, lost, cw);
+  ctx.restore();
+}
+
+function celeWiggle(p) {                          // 回傳 -1 ~ 1 的扭動量，沒在慶祝就回傳 null
+  if (state !== "over" || winner !== p || overTick <= CELE) return null;
+  return Math.sin((overTick - CELE) * Math.PI * 2 / 24);
+}
+
+function sumoBody(color) {
+  return function (pulse, lost, cw = null) {
+    const cele = cw !== null;
+    // 腿與腳
+    limb([[-6, 185], [-24, 230]], 28, SKIN_DK);
+    blob(-20, 231, 20, 7, SKIN_DK);
+    limb([[8, 185], [34, 208], [32, 228]], 30, SKIN);
+    blob(40, 231, 21, 7, SKIN);
+
+    if (cele) {                                    // 腳不動，上半身繞著屁股左右扭
+      ctx.save();
+      ctx.translate(-10, 188); ctx.rotate(cw * 0.22); ctx.translate(10 + cw * -7, -188);
+    }
+
+    // 身體（背、肩、大肚子）
+    const g = ctx.createRadialGradient(26, 150, 4, 6, 160, 62);
+    g.addColorStop(0, "#fbdcba"); g.addColorStop(1, SKIN);
+    blob(4, 158, 41, 50, g);
+    blob(-2, 120, 29, 27, g);
+    // 蓋掉兩塊重疊處的外框接縫
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(1, 140, 30, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();                                    // 立體陰影：背後暗、肚子前方亮
+    ctx.beginPath(); ctx.ellipse(4, 158, 41, 50, 0, 0, Math.PI * 2); ctx.ellipse(-2, 120, 29, 27, 0, 0, Math.PI * 2); ctx.clip();
+    const sh = ctx.createLinearGradient(-42, 0, 46, 0);
+    sh.addColorStop(0, "rgba(110,50,20,0.38)"); sh.addColorStop(0.45, "rgba(110,50,20,0)"); sh.addColorStop(1, "rgba(255,245,225,0.22)");
+    ctx.fillStyle = sh; ctx.fillRect(-50, 90, 100, 130);
+    ctx.strokeStyle = "rgba(150,80,40,0.35)"; ctx.lineWidth = 2;   // 胸口線條
+    ctx.beginPath(); ctx.arc(22, 116, 14, 0.2, 1.6); ctx.stroke();
+    ctx.restore();
+
+    if (cele) {                                    // 翹起來的圓屁股（腰帶綁在上面）
+      blob(-34, 186, 30, 28, SKIN);
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(-34, 186, 30, 28, 0, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = "rgba(255,255,255,0.35)";    // 屁股的亮面
+      ctx.beginPath(); ctx.ellipse(-44, 176, 10, 7, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color; ctx.fillRect(-70, 158, 80, 16);
+      ctx.fillRect(-40, 158, 10, 60);              // 屁股中間的兜襠布
+      ctx.restore();
+      ctx.strokeStyle = LINE; ctx.lineWidth = 2.5;  // 屁股的弧線
+      ctx.beginPath(); ctx.arc(-34, 196, 16, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    }
+
+    // 兜襠布
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(4, 158, 41, 50, 0, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = color; ctx.fillRect(-45, 174, 95, 20);
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(-45, 177, 95, 4);
+    ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(-45, 192, 95, 2);
+    ctx.restore();
+    blob(-37, 184, 8, 9, color);                     // 後面的結
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = "round";
+    for (let i = 0; i < 5; i++) {                    // 前面垂下的裝飾繩
+      ctx.beginPath(); ctx.moveTo(28 + i * 3, 194); ctx.lineTo(26 + i * 4.5, 224); ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "rgba(107,63,34,0.6)"; ctx.lineWidth = 2;   // 肚臍
+    ctx.beginPath(); ctx.arc(28, 152, 3, 0.3, Math.PI - 0.3); ctx.stroke();
+
+    // 頭
+    blob(16, 92, 19, 19, SKIN);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(16, 92, 19, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = HAIR;
+    ctx.beginPath(); ctx.moveTo(-6, 68); ctx.lineTo(36, 68); ctx.lineTo(31, 80);
+    ctx.quadraticCurveTo(22, 80, 20, 88); ctx.lineTo(8, 102); ctx.lineTo(-6, 102); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    blob(13, 68, 11, 5, HAIR);                       // 髮髻
+    blob(21, 64, 5, 3, HAIR);
+    blob(10, 96, 4.5, 5.5, SKIN_DK);                 // 耳朵
+    ctx.fillStyle = "rgba(255,110,90,0.35)";         // 臉頰
+    ctx.beginPath(); ctx.arc(25, 99, 5, 0, Math.PI * 2); ctx.fill();
+    blob(34, 96, 3.5, 3.5, SKIN);                    // 鼻子
+
+    ctx.strokeStyle = HAIR; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+    if (cele) {                                   // 開心瞇眼 ^ ^ + 大笑
+      ctx.beginPath(); ctx.arc(27, 93, 4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.fillStyle = "#7a2a22";
+      ctx.beginPath(); ctx.moveTo(23, 103); ctx.quadraticCurveTo(30, 113, 36, 102); ctx.closePath(); ctx.fill();
+      ctx.lineCap = "butt";
+      ctx.restore();
+      return;
+    }
+    if (lost) {
+      ctx.beginPath();
+      ctx.moveTo(23, 85); ctx.lineTo(31, 93); ctx.moveTo(31, 85); ctx.lineTo(23, 93); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(21, 84); ctx.lineTo(33, 88); ctx.stroke();       // 兇狠的眉毛
+      ctx.fillStyle = HAIR; ctx.beginPath(); ctx.arc(27, 91, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    if (pulse > 2 && !lost) {                       // 用力大喊
+      ctx.fillStyle = "#7a2a22";
+      ctx.beginPath(); ctx.ellipse(30, 105, 4, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.moveTo(25, 105); ctx.lineTo(33, 105); ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+  };
+}
+
+function sumoArm(pulse, lost, cw = null) {
+  if (cw !== null) {                               // 慶祝：舉拳揮舞
+    ctx.save();
+    ctx.translate(-10, 188); ctx.rotate(cw * 0.22); ctx.translate(10 + cw * -7, -188);
+    const fx = 10 + cw * 8, fy = 58 - Math.abs(cw) * 6;
+    limb([[2, 124], [-6, 98], [fx, fy]], 16, SKIN);
+    blob(fx, fy - 3, 10, 10, SKIN);
+    ctx.restore();
+    return;
+  }
+  const reach = 58 + pulse * 0.8;
+  limb([[2, 124], [22, 150], [reach, 138]], 16, SKIN);
+  blob(reach + 3, 138, 8, 8, SKIN);
+}
+
+// 觀眾：固定亂數產生，每次畫面都一樣
+const CROWD = (() => {
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const tones = ["#3a2620", "#2e2a3a", "#40302a", "#2a3430", "#4a2e2e", "#33302c"];
+  const list = [];
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 17; i++) {
+      list.push({ row, x: i * 38 + (row % 2) * 19 - 8 + rnd() * 8, y: 128 + row * 24 + rnd() * 3,
+                  s: 0.7 + row * 0.16 + rnd() * 0.08, c: tones[Math.floor(rnd() * tones.length)], ph: rnd() * 6.28,
+                  arms: rnd() < 0.35 });
+    }
+  }
+  return list;
+})();
+const SAND = (() => { let seed = 5; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  return Array.from({ length: 140 }, () => [r(), r(), r()]); })();
+
+function drawScene() {
+  // 背景：昏暗的場館，上方打下暖色聚光燈
+  const bg = ctx.createLinearGradient(0, 0, 0, 300);
+  bg.addColorStop(0, "#1b0f0a"); bg.addColorStop(0.6, "#2c1a12"); bg.addColorStop(1, "#140b07");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 600, 300);
+  const spot = ctx.createRadialGradient(300, 120, 20, 300, 140, 320);
+  spot.addColorStop(0, "rgba(255,190,110,0.32)"); spot.addColorStop(1, "rgba(255,190,110,0)");
+  ctx.fillStyle = spot; ctx.fillRect(0, 0, 600, 300);
+
+  // 觀眾席（越後排越暗、越小）；有人得分或放大招時大家會激動
+  const excite = state === "over" ? 1 : Math.min(1, pop * 1.4 + (freeze > 0 ? 0.4 : 0));
+  CROWD.forEach(p => {
+    const bob = Math.sin(ftick * (0.12 + excite * 0.25) + p.ph) * (0.8 + excite * 3.2);
+    const x = p.x, y = p.y - Math.max(0, bob) * (p.arms ? 1 : 0.6), sc = p.s;
+    ctx.globalAlpha = 0.55 + p.row * 0.2;
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.ellipse(x, y + 26 * sc, 17 * sc, 22 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 9.5 * sc, 0, Math.PI * 2); ctx.fill();
+    if (p.arms && excite > 0.3) {                 // 舉手歡呼
+      ctx.strokeStyle = p.c; ctx.lineWidth = 5 * sc; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x - 12 * sc, y + 16 * sc); ctx.lineTo(x - 17 * sc, y - 10 * sc + bob);
+      ctx.moveTo(x + 12 * sc, y + 16 * sc); ctx.lineTo(x + 17 * sc, y - 10 * sc - bob); ctx.stroke(); ctx.lineCap = "butt";
+    }
+    ctx.fillStyle = "rgba(255,200,140,0.10)";      // 被燈光照到的頭頂
+    ctx.beginPath(); ctx.arc(x, y - 3 * sc, 6 * sc, Math.PI, 0); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 吊屋根：深色木屋頂 + 紫色水引幕 + 白色家紋
+  ctx.fillStyle = "#24140c";
+  ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(560, 0); ctx.lineTo(530, 20); ctx.lineTo(70, 20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#5a3418"; ctx.fillRect(66, 18, 468, 4);
+  const cur = ctx.createLinearGradient(0, 22, 0, 46);
+  cur.addColorStop(0, "#5b2a78"); cur.addColorStop(1, "#3a1650");
+  ctx.fillStyle = cur;
+  ctx.beginPath(); ctx.moveTo(70, 22); ctx.lineTo(530, 22); ctx.lineTo(530, 40);
+  for (let x = 530; x > 70; x -= 23) ctx.quadraticCurveTo(x - 11.5, 52, x - 23, 40);
+  ctx.closePath(); ctx.fill();
+  for (let x = 116; x < 500; x += 92) {           // 家紋
+    ctx.strokeStyle = "#e9dcc4"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(x, 33, 6.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, 33, 2.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 屋頂兩角垂下的大流蘇：左紅（紅方）、右青（藍方）
+  [[76, "#c8321f", "#7d1a0e"], [524, "#2a6fb8", "#143a6a"]].forEach(([tx, c1, c2]) => {
+    ctx.strokeStyle = c2; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(tx, 20); ctx.lineTo(tx, 64); ctx.stroke();
+    ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(tx, 66, 6, 0, Math.PI * 2); ctx.fill();
+    const tg = ctx.createLinearGradient(0, 70, 0, 112);
+    tg.addColorStop(0, c1); tg.addColorStop(1, c2);
+    ctx.fillStyle = tg;
+    ctx.beginPath(); ctx.moveTo(tx - 4, 70); ctx.lineTo(tx + 4, 70); ctx.lineTo(tx + 11, 112); ctx.lineTo(tx - 11, 112); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 1;
+    for (let k = -8; k <= 8; k += 4) { ctx.beginPath(); ctx.moveTo(tx + k * 0.3, 74); ctx.lineTo(tx + k, 111); ctx.stroke(); }
+  });
+
+  // 土俵：高起的黏土台，上面是沙地與稻草繩圈
+  const top = ctx.createLinearGradient(0, 210, 0, 266);
+  top.addColorStop(0, "#c9a56e"); top.addColorStop(1, "#e7cc98");
+  ctx.fillStyle = top;
+  ctx.beginPath(); ctx.moveTo(24, 210); ctx.lineTo(576, 210); ctx.lineTo(612, 266); ctx.lineTo(-12, 266); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(120,80,40,0.25)";
+  SAND.forEach(([a, b, c]) => { ctx.fillRect(30 + a * 540, 214 + b * 48, 1 + c, 1); });
+  const face = ctx.createLinearGradient(0, 266, 0, 300);
+  face.addColorStop(0, "#a5743f"); face.addColorStop(1, "#5e3c1e");
+  ctx.fillStyle = face; ctx.fillRect(-12, 266, 624, 34);
+  ctx.fillStyle = "#d8b766"; ctx.fillRect(-12, 264, 624, 5);       // 前緣的稻草俵
+  ctx.strokeStyle = "rgba(107,63,34,0.6)"; ctx.lineWidth = 1;
+  for (let x = 0; x < 600; x += 26) { ctx.beginPath(); ctx.moveTo(x, 264); ctx.lineTo(x, 269); ctx.stroke(); }
+  ctx.fillStyle = "#5e3c1e"; ctx.fillRect(278, 276, 44, 24);       // 正面的台階
+  ctx.fillStyle = "#7d5530"; ctx.fillRect(282, 280, 36, 6);
+
+  // 稻草繩圈（勝負邊界）
+  const cy = 238, rx = 260, ry = 21;
+  ctx.lineWidth = 8; ctx.strokeStyle = "#6b4a1e";
+  ctx.beginPath(); ctx.ellipse(300, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 5.5; ctx.strokeStyle = "#e0bf6a";
+  ctx.beginPath(); ctx.ellipse(300, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(107,74,30,0.7)"; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 48; i++) {
+    const ang = i / 48 * Math.PI * 2, x = 300 + Math.cos(ang) * rx, y = cy + Math.sin(ang) * ry;
+    ctx.beginPath(); ctx.moveTo(x - 1.5, y - 3); ctx.lineTo(x + 1.5, y + 3); ctx.stroke();
+  }
+  // 仕切り線（起跑線）
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.beginPath(); ctx.moveTo(266, 231); ctx.lineTo(271, 231); ctx.lineTo(270, 245); ctx.lineTo(264, 245); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(329, 231); ctx.lineTo(334, 231); ctx.lineTo(336, 245); ctx.lineTo(330, 245); ctx.closePath(); ctx.fill();
+}
+
+function lighting() {                               // 四周暗角，把視線集中在中間
+  const v = ctx.createRadialGradient(300, 160, 140, 300, 160, 430);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.6)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, 600, 300);
+}
+
+function drawBody(p) {
+  const lost = state === "over" && winner === (p === 1 ? 2 : 1), sc = P[p].type.scale;
+  if (p === 1) fighter(p1x, 1, pulse1, lost, sumoBody("#e0463a"), sc, celeWiggle(1));
+  else fighter(p2x, -1, pulse2, lost, sumoBody("#2f6fb5"), sc, celeWiggle(2));
+}
+function drawArm(p) {
+  const lost = state === "over" && winner === (p === 1 ? 2 : 1), sc = P[p].type.scale;
+  if (p === 1) fighter(p1x, 1, pulse1, lost, sumoArm, sc, celeWiggle(1));
+  else fighter(p2x, -1, pulse2, lost, sumoArm, sc, celeWiggle(2));
+}
+
+function aura(px, rgb) {                          // 怒氣滿了：身上發光
+  const a = 0.35 + 0.2 * Math.sin(performance.now() / 120);
+  const g = ctx.createRadialGradient(px, 150, 10, px, 150, 100);
+  g.addColorStop(0, "rgba(" + rgb + ",1)"); g.addColorStop(1, "rgba(" + rgb + ",0)");
+  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(px - 110, 30, 220, 220); ctx.globalAlpha = 1;
+}
+
+function stars(px, dir, sc) {                      // 暈眩：頭上轉星星
+  const t = performance.now() / 100, y0 = GROUND - (GROUND - 58) * sc;
+  ctx.fillStyle = "#ffd84a"; ctx.strokeStyle = "#a36b00"; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) {
+    const ang = t * 0.5 + i * 2.1;
+    ctx.beginPath(); ctx.arc(px + dir * 14 * sc + Math.cos(ang) * 24 * sc, y0 + Math.sin(ang) * 6, 4.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+}
+
+function nameplate(px, p) {                        // 擂台前方的名牌（兩塊互不重疊）
+  const label = P[p].name + "（" + P[p].type.label + "）";
+  ctx.font = "bold 16px sans-serif"; ctx.textAlign = "center";
+  const w = ctx.measureText(label).width + 22;
+  const lab2 = P[3 - p].name + "（" + P[3 - p].type.label + "）", w2 = ctx.measureText(lab2).width + 22;
+  const c = Math.max(4 + (p === 1 ? w : w2) + 4, Math.min(596 - (p === 1 ? w2 : w) - 4, (p1x + p2x) / 2));
+  let x = p === 1 ? Math.min(px, c - 4 - w / 2) : Math.max(px, c + 4 + w / 2);
+  x = Math.max(w / 2 + 4, Math.min(596 - w / 2, x));
+
+  ctx.fillStyle = "#3d2412"; ctx.beginPath(); ctx.roundRect(x - w / 2 - 1, 271, w + 2, 26, 4); ctx.fill();
+  const pg = ctx.createLinearGradient(0, 272, 0, 296);
+  pg.addColorStop(0, "#f6e6c4"); pg.addColorStop(1, "#d8bd8a");
+  ctx.fillStyle = pg; ctx.beginPath(); ctx.roundRect(x - w / 2 + 1, 272, w - 2, 23, 3); ctx.fill();
+  ctx.fillStyle = p === 1 ? "#d8402f" : "#2f6fb5";
+  ctx.fillRect(p === 1 ? x - w / 2 + 1 : x + w / 2 - 6, 272, 5, 23);
+  ctx.fillStyle = p === 1 ? "#8f1f14" : "#143a6a";
+  ctx.fillText(label, x, 289);
+}
+
+function drawFreeze() {                            // 發招蓄力演出
+  const p = special, col = p === 1 ? "#ff6a4a" : "#4aa0ff", sc = P[p].type.scale;
+  const ax = p === 1 ? p1x : p2x, prog = 1 - freeze / freezeMax, t = freezeMax - freeze;
+  ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(0, 0, 600, 300);
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = 0.55;
+  for (let i = 0; i < 40; i++) {                   // 集中線
+    const ang = i / 40 * Math.PI * 2 + freeze * 0.03;
+    ctx.beginPath();
+    ctx.moveTo(300 + Math.cos(ang) * 100, 150 + Math.sin(ang) * 100);
+    ctx.lineTo(300 + Math.cos(ang) * 500, 150 + Math.sin(ang) * 500); ctx.stroke();
+  }
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 3; i++) {                    // 從發招者身上擴散的氣勁圈
+    const r = (t * 2.4 + i * 45) % 135 + 20;
+    ctx.globalAlpha = Math.max(0, 1 - r / 160);
+    ctx.beginPath(); ctx.ellipse(ax, 150, r, r * 1.15, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // 蓄力：鏡頭慢慢拉近發招者，身體越來越用力發抖
+  const zmax = Math.min(0.22, 0.9 * (230 / (171 * sc) - 1));
+  const z = 1 + zmax * Math.min(1, prog * 1.6);
+  ctx.save();
+  ctx.translate(ax + (Math.random() - 0.5) * prog * 6, GROUND);
+  ctx.scale(z, z); ctx.translate(-ax, -GROUND);
+  drawBody(p); drawArm(p);
+  ctx.restore();
+
+  const k = Math.min(1, t / 6);                    // 招式名稱「砸」下來
+  const sz = 1 + (1 - k) * 0.9;
+  ctx.save(); ctx.translate(300, 270); ctx.scale(sz, sz); ctx.globalAlpha = k;
+  ctx.textAlign = "center"; ctx.lineJoin = "round";
+  ctx.font = "bold 16px sans-serif"; ctx.fillStyle = "#fff";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText(P[p].name + " 的絕技", 0, -22);
+  ctx.fillText(P[p].name + " 的絕技", 0, -22);
+  ctx.font = "bold 44px sans-serif";
+  const name = P[p].type.skill.name + "！";
+  ctx.lineWidth = 8; ctx.strokeStyle = "#fff"; ctx.strokeText(name, 0, 20);
+  ctx.fillStyle = col; ctx.fillText(name, 0, 20);
+  ctx.restore();
+}
+
+let ftick = 0;
+function draw() {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);            // 畫布是 2 倍解析度，畫面更銳利
+  ftick++;
+  drawScene();
+  const sx = shake ? (Math.random() - 0.5) * shake : 0;
+  if (shake > 0) shake -= 0.5;
+  ctx.save(); ctx.translate(sx, 0);
+
+  ctx.fillStyle = "rgba(0,0,0,0.25)";              // 影子
+  [[p1x, 1], [p2x, 2]].forEach(([px, p]) => {
+    ctx.beginPath(); ctx.ellipse(px, GROUND + 3, 52 * P[p].type.scale, 7, 0, 0, Math.PI * 2); ctx.fill();
+  });
+
+  if (state === "playing") {
+    if (gauge1 >= 100) aura(p1x, "255,120,80");
+    if (gauge2 >= 100) aura(p2x, "90,160,255");
+  }
+  const hide = freeze > 0 ? special : 0;           // 蓄力演出時，發招者由 drawFreeze 單獨畫（放大版）
+  if (hide !== 1) drawBody(1);
+  if (hide !== 2) drawBody(2);
+  if (hide !== 1) drawArm(1);                      // 手臂畫在最上層，才看得出推到對方身上
+  if (hide !== 2) drawArm(2);                          // 手臂畫在最上層，才看得出推到對方身上
+  if (stun1 > 0) stars(p1x, 1, P[1].type.scale);
+  if (stun2 > 0) stars(p2x, -1, P[2].type.scale);
+  nameplate(p1x, 1); nameplate(p2x, 2);
+  if (state === "over" && overTick > CELE) {       // 慶祝特效：飄音符、「扭～扭～」
+    const wx = winner === 1 ? p1x : p2x, d = winner === 1 ? 1 : -1, t = overTick - CELE;
+    ctx.textAlign = "center"; ctx.font = "bold 22px sans-serif";
+    for (let i = 0; i < 3; i++) {
+      const k = ((t + i * 20) % 60) / 60;
+      ctx.globalAlpha = 1 - k; ctx.fillStyle = ["#ffd84a", "#ff9ad5", "#9fe7ff"][i];
+      ctx.fillText("♪", wx - d * 40 + Math.sin(k * 6 + i) * 12 + i * 22 - 22, 150 - k * 90);
+    }
+    ctx.globalAlpha = 1;
+    const side = Math.sin(t * Math.PI * 2 / 24) > 0 ? 1 : -1;
+    ctx.font = "bold 20px sans-serif"; ctx.lineWidth = 4; ctx.lineJoin = "round";
+    ctx.strokeStyle = "#000"; ctx.fillStyle = "#fff";
+    const tx = Math.max(40, Math.min(560, wx + d * 30 + side * 8));
+    ctx.strokeText("扭～", tx, 128); ctx.fillText("扭～", tx, 128);
+  }
+
+  sparks.forEach(sp => {
+    ctx.globalAlpha = Math.min(1, sp.life / 25); ctx.fillStyle = sp.c;
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  if (blockFx > 0.05) {                            // 格擋：金色護盾 + 「格擋！」
+    const bx = midShown, a = Math.min(1, blockFx * 1.6), r = 50 + (1 - blockFx) * 40;
+    ctx.save(); ctx.globalAlpha = a;
+    const sg = ctx.createRadialGradient(bx, 150, 10, bx, 150, r);
+    sg.addColorStop(0, "rgba(255,240,170,0.7)"); sg.addColorStop(1, "rgba(255,200,60,0)");
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(bx, 150, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffe07a"; ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2 + Math.PI / 6; ctx.lineTo(bx + Math.cos(an) * r * 0.8, 150 + Math.sin(an) * r * 0.8); }
+    ctx.closePath(); ctx.stroke();
+    ctx.textAlign = "center"; ctx.font = "900 46px 'Noto Serif TC', serif"; ctx.lineJoin = "round";
+    const ty = 72 - (1 - blockFx) * 10;
+    ctx.lineWidth = 12; ctx.strokeStyle = "#2a1400"; ctx.strokeText("格擋成功！", bx, ty);
+    ctx.lineWidth = 5; ctx.strokeStyle = "#fff6c8"; ctx.strokeText("格擋成功！", bx, ty);
+    ctx.fillStyle = "#e0a400"; ctx.fillText("格擋成功！", bx, ty);
+    ctx.restore();
+  }
+  lighting();
+  if (flash > 0.02) { ctx.fillStyle = "rgba(255,255,255," + (flash * 0.75) + ")"; ctx.fillRect(0, 0, 600, 300); }
+  if (pop > 0.05) {                                // 命中時的「轟！」
+    ctx.save(); ctx.globalAlpha = Math.min(1, pop * 1.5); ctx.textAlign = "center";
+    ctx.font = "bold " + Math.round(46 + (1 - pop) * 50) + "px sans-serif";
+    ctx.lineWidth = 8; ctx.lineJoin = "round"; ctx.strokeStyle = "#b3261e";
+    const tx = Math.max(110, Math.min(490, midShown));
+    ctx.strokeText("轟！", tx, 120); ctx.fillStyle = "#ffe066"; ctx.fillText("轟！", tx, 120);
+    ctx.restore();
+  }
+  if (freeze > 0) drawFreeze();
+
+  ctx.textAlign = "center";
+  if (state === "setup") banner("選好選手後，按下方「開始比賽」");
+  if (state === "ready") banner(TOUCH ? "點推擊鈕開始！" : "按空白鍵開始！");
+  if (state === "over" && overTick > 40) banner(P[winner].name + "獲勝！", TOUCH ? "點推擊鈕再來一局" : "按空白鍵再來一局");
+}
+
+function banner(t1, t2) {
+  const g = ctx.createLinearGradient(0, 4, 0, 46);
+  g.addColorStop(0, "rgba(20,10,5,0.9)"); g.addColorStop(1, "rgba(50,25,10,0.9)");
+  ctx.fillStyle = g; ctx.fillRect(0, 4, 600, 42);
+  ctx.fillStyle = "#e8c26a"; ctx.fillRect(0, 4, 600, 2); ctx.fillRect(0, 44, 600, 2);
+  ctx.textAlign = "center"; ctx.font = "900 24px 'Noto Serif TC', serif";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.lineJoin = "round";
+  const txt = t2 ? t1 + "　" + t2 : t1;
+  ctx.strokeText(txt, 300, 34); ctx.fillStyle = "#f6dc9a"; ctx.fillText(txt, 300, 34);
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+loop();
+
+document.addEventListener("keydown", e => {
+  if (e.repeat) return;               // 必須一下一下狂按
+  if (e.target && e.target.tagName === "INPUT") return;
+  if (quiz) {                                     // 答題中：只有防守方的作答鍵有效
+    const i = QUIZ_KEYS[quiz.def].indexOf(e.key);
+    if (i >= 0) answerQuiz(i);
+    if (e.code === "Space") e.preventDefault();
+    return;
+  }
+  if (e.key.toLowerCase() === "m") { toggleMute(); return; }
+  if (state === "setup") return;   // 輸入名字時不觸發遊戲
+  if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();
+  const k = e.key.toLowerCase();
+  if (k === "a") push(1);
+  else if (k === "l") push(2);
+  else if (k === "s") useSpecial(1);
+  else if (k === "k") useSpecial(2);
+  else if (e.code === "Space") { e.preventDefault(); start(); }
+});
+
+// 手機／滑鼠按鈕
+function bind(id, p) {
+  const b = document.getElementById(id);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); if (state !== "playing") start(); else push(p); });
+}
+bind("b1", 1); bind("b2", 2);
+document.getElementById("sb1").addEventListener("pointerdown", e => { e.preventDefault(); useSpecial(1); });
+document.getElementById("sb2").addEventListener("pointerdown", e => { e.preventDefault(); useSpecial(2); });
+canvas.addEventListener("pointerdown", start);
+
+function toggleMute() {
+  Sound.setMuted(!Sound.isMuted());
+  document.getElementById("muteBtn").textContent = Sound.isMuted() ? "🔇" : "🔊";
+}
+document.getElementById("muteBtn").addEventListener("click", e => { toggleMute(); e.currentTarget.blur(); });
+
+// ===== 選手設定畫面 =====
+const DEFAULT_NAMES = [null, "阿福", "春仔"];
+function $(id) { return document.getElementById(id); }
+
+function showInfo(n) {
+  const t = P[n].type, sk = t.skill;
+  $("info" + n).innerHTML = "推力 " + t.stars[0] + "　防禦 " + t.stars[1] + "　怒氣累積 " + t.stars[2] +
+    "<br><b>絕技「" + sk.name + "」</b>：" + sk.desc;
+}
+
+function buildSetup() {
+  [1, 2].forEach(n => {
+    const box = $("types" + n);
+    box.innerHTML = "";
+    Object.keys(TYPES).forEach(key => {
+      const t = TYPES[key];
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tb" + (P[n].type === t ? " on" : "");
+      b.innerHTML = "<b>" + t.label + "</b>" + t.sub;
+      b.addEventListener("click", () => { P[n].type = t; setPos(); buildSetup(); });   // 畫面上的選手會即時變身
+      box.appendChild(b);
+    });
+    showInfo(n);
+  });
+}
+
+function applyNames() {
+  [1, 2].forEach(n => { P[n].name = $("n" + n).value.trim() || DEFAULT_NAMES[n]; });
+}
+$("n1").addEventListener("input", applyNames);
+$("n2").addEventListener("input", applyNames);
+
+$("startBtn").addEventListener("click", () => {
+  applyNames();
+  $("nm1").textContent = P[1].name; $("nm2").textContent = P[2].name;
+  $("b1").textContent = P[1].name + (TOUCH ? "\n推！" : "：推！(A)"); $("b2").textContent = P[2].name + (TOUCH ? "\n推！" : "：推！(L)");
+  if (TOUCH) { $("b1").style.whiteSpace = $("b2").style.whiteSpace = "pre-line"; goFullscreen(); }
+  document.body.classList.add("ingame");
+  score1 = score2 = 0; $("s1").textContent = 0; $("s2").textContent = 0;
+  reset(); state = "ready";
+  $("setup").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
+  if (document.activeElement) document.activeElement.blur();
+});
+$("backBtn").addEventListener("click", () => {
+  if (quiz) closeQuiz();
+  Sound.stopBgm();
+  state = "setup"; reset();
+  $("setup").hidden = false; $("hud").hidden = true; $("controls").hidden = true;
+  document.body.classList.remove("ingame");
+});
+buildSetup();
+
+// 手機：全螢幕、鎖橫向、改掉鍵盤提示
+function goFullscreen() {
+  const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (fs && !document.fullscreenElement && !navigator.standalone) {
+    try { const p = fs.call(el, { navigationUI: "hide" }); if (p && p.then) p.then(lockLandscape, () => {}); } catch (e) {}
+  }
+}
+function lockLandscape() { try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {} }
+if (TOUCH) {
+  document.querySelector(".card.r h3").textContent = "紅方（左邊）";
+  document.querySelector(".card.b h3").textContent = "藍方（右邊）";
+  $("sb1").textContent = "⚡ 絕技"; $("sb2").textContent = "⚡ 絕技";
+  document.querySelector(".tip").textContent = "狂點推擊鈕把對方推出擂台！怒氣滿了絕技鈕會發光，點下去放絕技。對手放絕技時，答對英文題就能格擋。";
+  document.addEventListener("contextmenu", e => e.preventDefault());
+  document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
+}
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
