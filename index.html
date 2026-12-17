@@ -45,8 +45,9 @@
   .bar .fill { height: 100%; width: 0; transition: width .08s; }
   .bar.r .fill { background: linear-gradient(90deg, #8f1f14, #ff6a4a); }
   .bar.b .fill { background: linear-gradient(270deg, #123c70, #4aa0ff); margin-left: auto; }
-  .bar span { position: absolute; inset: 0; line-height: 20px; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(232,194,106,.8); }
+  .bar span { position: absolute; inset: 0; z-index: 1; line-height: 20px; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  .bar::before, .bar::after { content: ""; position: absolute; left: calc(50% - 1px); width: 2px; height: 5px; background: rgba(232,194,106,.9); }
+  .bar::before { top: 0; } .bar::after { bottom: 0; }
   .bar.max { border-color: #fff3b0; animation: glowMax .25s infinite alternate; }
   .bar.max .fill { background: linear-gradient(90deg, #ff3b1f, #ffd84a, #ff3b1f); }
   @keyframes glowMax { from { box-shadow: 0 0 6px 1px #ffb020; } to { box-shadow: 0 0 22px 6px #ff6a20; } }
@@ -119,7 +120,7 @@
   #rotateTip { display: none; }
 
   /* 比賽中：整個畫面變成遊戲機 */
-  body.touch.ingame { position: fixed; inset: 0; overflow: hidden; display: grid; gap: 8px; align-content: stretch; }
+  body.touch.ingame { position: fixed; inset: 0; min-height: 0; height: auto; overflow: hidden; display: grid; gap: 8px; align-content: stretch; }
   body.touch.ingame h1 { position: fixed; z-index: 5; margin: 0; font-size: 0; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right)); }
   body.touch.ingame h1 small { display: none; }
   body.touch.ingame .mute { width: 36px; height: 36px; font-size: 16px; margin: 0; }
@@ -150,11 +151,10 @@
   }
   /* 橫向：紅方在左、藍方在右，擂台在中間 */
   @media (orientation: landscape) {
-    body.touch.ingame { grid-template-columns: minmax(110px, 1fr) auto minmax(110px, 1fr); grid-template-rows: auto 1fr;
-                        grid-template-areas: "red hud blue" "red wrap blue"; padding-top: max(8px, env(safe-area-inset-top)); }
+    body.touch.ingame { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; row-gap: 6px;
+                        grid-template-areas: "red . blue" "red hud blue" "red wrap blue" "red . blue"; padding-top: max(8px, env(safe-area-inset-top)); }
     body.touch.ingame .btns .col { padding-top: 40px; }
-    body.touch.ingame #hud { width: min(62vw, calc((100dvh - 110px) * 2)); }
-    body.touch.ingame canvas { width: min(62vw, calc((100dvh - 110px) * 2)); max-height: none; }
+    body.touch.ingame #hud, body.touch.ingame canvas { width: min(60vw, calc((100vh - 100px) * 2)); width: min(60vw, calc((100dvh - 100px) * 2)); max-height: none; }
   }
 
   /* 答題：蓋滿整個螢幕，字放大、好點 */
