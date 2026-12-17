@@ -1592,10 +1592,24 @@ function champView() {
     ';animation-duration:' + (2.2 + Math.random() * 2.5).toFixed(2) + 's;animation-delay:' + (-Math.random() * 4).toFixed(2) + 's;transform:rotate(' + Math.floor(Math.random() * 360) + 'deg)"></i>').join("");
   buzz([80, 60, 80, 60, 200]);
 }
-function loop() {
-  if (Net.role === "guest") Net.guestFrame();      // 連線的對手：畫面跟著房主走
-  else { update(); if (Net.role === "host") Net.sendSnap(); }
-  draw(); champView(); requestAnimationFrame(loop);
+// 固定每秒 60 步：不管螢幕是 60Hz、120Hz 還是 144Hz，遊戲速度都一樣
+const STEP = 1000 / 60;
+let lastT = 0, acc = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!lastT) lastT = now || performance.now();
+  acc += Math.min(250, (now || performance.now()) - lastT); lastT = now || performance.now();
+  if (acc < STEP - 1) return;                      // 高更新率螢幕：還沒到下一步就先不動
+  let n = 0;
+  while (acc >= STEP - 1 && n < 5) {
+    acc -= STEP; n++;
+    if (Net.role === "guest") Net.guestFrame();    // 連線的對手：畫面跟著房主走
+    else update();
+  }
+  if (acc > STEP * 3) acc = 0;                     // 切到背景回來時不要一口氣快轉
+  if (acc < 0) acc = 0;
+  if (Net.role === "host") Net.sendSnap();
+  draw(); champView();
 }
 // 所有操作都經過這裡：連線時只能操作自己的選手，對手那邊的操作會傳給房主
 function act(k, p) {
@@ -1968,7 +1982,7 @@ var Net = (() => {
   return N;
 })();
 buildBanks();
-loop();
+requestAnimationFrame(loop);
 
 // 手機：全螢幕、鎖橫向、改掉鍵盤提示
 function goFullscreen() {
