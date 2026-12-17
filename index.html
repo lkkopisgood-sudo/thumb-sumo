@@ -201,6 +201,10 @@
   .bk.on::before { content: "✓ "; }
   .bk:disabled { cursor: default; opacity: .7; }
   .bankNote { margin-top: 6px; min-height: 1.2em; font-size: 13px; color: #d9c6a2; }
+  .grade { display: inline-block; margin-left: 8px; white-space: nowrap; }
+  .card select { font-family: inherit; font-size: 17px; font-weight: 900; padding: 4px 6px; color: #2a170c; background: var(--paper);
+                 border: 2px solid var(--wood); border-radius: 8px; }
+  @media (max-width: 420px) { .grade { display: block; margin: 8px 0 0; } }
 </style>
 </head>
 <body>
@@ -244,7 +248,7 @@
   </div>
   <div id="setupBody">
   <div id="bankBox">
-    <div class="bankTitle">🛡️ 格擋題庫（可以複選，會混在一起出題）</div>
+    <div class="bankTitle">🛡️ 格擋題庫（可以複選，會混在一起出題；難度依下方每位選手的年級）</div>
     <div class="bankList" id="bankList"></div>
     <div class="bankNote" id="bankNote"></div>
   </div>
@@ -253,12 +257,14 @@
     <div class="card r">
       <h3 class="red">紅方（A 推、S 絕技、1~4 答題）</h3>
       名字：<input id="n1" maxlength="6" value="阿福" autocomplete="off">
+      <label class="grade">年級：<select id="gr1"></select></label>
       <div class="types" id="types1"></div>
       <div class="info" id="info1"></div>
     </div>
     <div class="card b">
       <h3 class="blue">藍方（L 推、K 絕技、7~0 答題）</h3>
       名字：<input id="n2" maxlength="6" value="春仔" autocomplete="off">
+      <label class="grade">年級：<select id="gr2"></select></label>
       <div class="types" id="types2"></div>
       <div class="info" id="info2"></div>
     </div>
@@ -304,7 +310,8 @@ const TYPES = {
              desc: "發招最快，連續三擊共推開約 9 步，暈眩較短（0.5 秒），怒氣也累積最快。" },
     ult: { name: "疾風亂舞", push: 230, hits: 5, stun: 45, freeze: 95, shake: 14, desc: "五連擊共推開約 15 步，對手暈眩約 0.75 秒。" } }
 };
-const P = [null, { name: "阿福", type: TYPES.mid }, { name: "春仔", type: TYPES.mid }];
+const P = [null, { name: "阿福", type: TYPES.mid, grade: 3 }, { name: "春仔", type: TYPES.mid, grade: 3 }];
+[1, 2].forEach(n => { try { const g = +localStorage.getItem("thumbsumo-grade" + n); if (g >= 1 && g <= 6) P[n].grade = g; } catch (e) {} });
 const EDGE_L = 40, EDGE_R = 560;   // 擂台邊界
 
 // 兩根拇指始終貼在一起，mid 是它們的接觸點
@@ -509,197 +516,274 @@ function useSpecial(player) {
   Sound.charge(freezeMax / 60); buzz([40, 40, 80]);
 }
 
-// ===== 格擋答題：國小程度英文（單字 + 文法），第一個選項是正確答案，出題時會打亂 =====
-const Q_EN = [
-  ["「蘋果」的英文是？", "apple", "banana", "orange", "grape"],
-  ["「狗」的英文是？", "dog", "cat", "pig", "bird"],
-  ["「老師」的英文是？", "teacher", "student", "doctor", "farmer"],
-  ["「星期一」的英文是？", "Monday", "Sunday", "Friday", "Tuesday"],
-  ["「紅色」的英文是？", "red", "blue", "green", "yellow"],
-  ["「書」的英文是？", "book", "bag", "pen", "desk"],
-  ["「水」的英文是？", "water", "milk", "juice", "tea"],
-  ["「大的」的英文是？", "big", "small", "long", "tall"],
-  ["「眼睛」的英文是？", "eye", "ear", "nose", "mouth"],
-  ["「媽媽」的英文是？", "mother", "father", "sister", "brother"],
-  ["「十二」的英文是？", "twelve", "twenty", "eleven", "two"],
-  ["「冬天」的英文是？", "winter", "summer", "spring", "fall"],
-  ["「快樂的」的英文是？", "happy", "sad", "angry", "tired"],
-  ["「醫院」的英文是？", "hospital", "school", "library", "park"],
-  ["「早餐」的英文是？", "breakfast", "lunch", "dinner", "snack"],
-  ["「跑」的英文是？", "run", "jump", "swim", "fly"],
-  ["tiger 是什麼意思？", "老虎", "獅子", "猴子", "大象"],
-  ["kitchen 是什麼意思？", "廚房", "臥室", "浴室", "客廳"],
-  ["rainy 是什麼意思？", "下雨的", "晴朗的", "颳風的", "下雪的"],
-  ["chicken 是什麼意思？", "雞", "鴨", "魚", "牛"],
-  ["umbrella 是什麼意思？", "雨傘", "帽子", "雨衣", "鞋子"],
-  ["thirsty 是什麼意思？", "口渴的", "肚子餓的", "想睡的", "生氣的"],
-  ["Thursday 是什麼意思？", "星期四", "星期二", "星期三", "星期六"],
-  ["elephant 是什麼意思？", "大象", "長頸鹿", "斑馬", "熊"],
-  ["I ___ a student.", "am", "is", "are", "be"],
-  ["She ___ my sister.", "is", "am", "are", "be"],
-  ["They ___ my friends.", "are", "is", "am", "be"],
-  ["I have ___ egg.", "an", "a", "two", "many"],
-  ["This is ___ cat.", "a", "an", "two", "these"],
-  ["He ___ to school every day.", "goes", "go", "going", "gone"],
-  ["She ___ a red bike.", "has", "have", "is", "are"],
-  ["There ___ three books on the desk.", "are", "is", "am", "be"],
-  ["___ you like apples? Yes, I do.", "Do", "Does", "Are", "Is"],
-  ["___ he play basketball? Yes, he does.", "Does", "Do", "Is", "Are"],
-  ["I can ___ fast.", "run", "runs", "running", "ran"],
-  ["Yesterday I ___ to the park.", "went", "go", "goes", "going"],
-  ["one cat, two ___", "cats", "cat", "cates", "caties"],
-  ["one box, two ___", "boxes", "boxs", "box", "boxies"],
-  ["one child, two ___", "children", "childs", "childes", "child"],
-  ["What ___ is it? It's 3 o'clock.", "time", "day", "color", "name"],
-  ["How ___ are you? I'm ten.", "old", "many", "much", "tall"],
-  ["The ball is ___ the box. (在箱子裡)", "in", "on", "under", "at"],
-  ["Look! The boy ___ swimming now.", "is", "are", "am", "be"],
-  ["She likes ___ books.", "reading", "read", "reads", "to reading"],
-  ["My birthday is ___ May.", "in", "on", "at", "of"],
-  ["___ is your name? My name is Tom.", "What", "Who", "Where", "How"],
-  ["___ are you from? I'm from Taiwan.", "Where", "What", "Who", "When"],
-  ["This is my brother. ___ name is Ben.", "His", "Her", "He", "Him"],
-  ["Tom is ___ than Amy. (比較高)", "taller", "tall", "tallest", "more tall"],
-  ["We ___ dinner at six every day.", "eat", "eats", "eating", "is eat"],
-];
 var deck = [], quiz = null, blockFx = 0;   // 用 var：reset() 在宣告前就會被呼叫
-// ===== 其他題庫：國小國語、國小數學、腦筋急轉彎（第一個選項是正確答案）=====
-const Q_ZH = [
-  ["「明」的部首是？", "日", "月", "目", "口"],
-  ["「河」的部首是？", "水（氵）", "口", "可", "木"],
-  ["「想」的部首是？", "心", "木", "目", "相"],
-  ["「媽」的部首是？", "女", "馬", "口", "人"],
-  ["「花」的部首是？", "艸（艹）", "化", "人", "木"],
-  ["「蜜」的部首是？", "虫", "宀", "必", "山"],
-  ["「打」的部首是？", "手（扌）", "丁", "口", "木"],
-  ["「森」字裡有幾個「木」？", "3 個", "2 個", "4 個", "1 個"],
-  ["「日」加「月」是什麼字？", "明", "朋", "晶", "胖"],
-  ["「木」加「目」是什麼字？", "相", "林", "查", "呆"],
-  ["上面「小」、下面「大」是什麼字？", "尖", "夾", "奈", "尘"],
-  ["「休」是人靠在什麼旁邊休息？", "木", "竹", "石", "山"],
-  ["「快樂」的相反詞是？", "難過", "高興", "開心", "快速"],
-  ["「高」的相反詞是？", "矮", "大", "長", "胖"],
-  ["「乾淨」的相反詞是？", "骯髒", "整齊", "清潔", "漂亮"],
-  ["「開始」的相反詞是？", "結束", "出發", "開心", "起來"],
-  ["「美麗」的相似詞是？", "漂亮", "醜陋", "可愛", "聰明"],
-  ["一（　）魚", "條", "隻", "匹", "張"],
-  ["一（　）紙", "張", "條", "本", "顆"],
-  ["一（　）馬", "匹", "條", "張", "本"],
-  ["一（　）書", "本", "張", "條", "匹"],
-  ["一（　）星星", "顆", "條", "張", "匹"],
-  ["一（　）筆", "支", "張", "顆", "匹"],
-  ["一（　）衣服", "件", "條", "顆", "匹"],
-  ["成語：九（　）一毛", "牛", "羊", "馬", "豬"],
-  ["成語：畫蛇添（　）", "足", "尾", "頭", "眼"],
-  ["成語：守株待（　）", "兔", "鳥", "狗", "鹿"],
-  ["成語：對牛彈（　）", "琴", "歌", "笛", "鼓"],
-  ["成語：亡羊補（　）", "牢", "洞", "門", "網"],
-  ["成語：井底之（　）", "蛙", "魚", "龜", "蛇"],
-  ["成語：狐假虎（　）", "威", "力", "皮", "吼"],
-  ["成語：半（　）而廢", "途", "路", "天", "夜"],
-  ["形容人很多的成語是？", "人山人海", "一石二鳥", "畫蛇添足", "井底之蛙"],
-  ["哪一個有錯字？", "再接再勵", "一心一意", "七上八下", "五顏六色"],
-  ["哪一個有錯字？", "迫不急待", "自言自語", "人山人海", "大吃一驚"],
-  ["「床前明月光」的下一句是？", "疑是地上霜", "舉頭望明月", "低頭思故鄉", "處處聞啼鳥"],
-  ["「春眠不覺曉」的下一句是？", "處處聞啼鳥", "夜來風雨聲", "花落知多少", "疑是地上霜"],
-  ["注音「ㄅ」的下一個是？", "ㄆ", "ㄇ", "ㄈ", "ㄉ"],
-  ["「爸爸」的「爸」注音是？", "ㄅㄚˋ", "ㄅㄚ", "ㄆㄚˋ", "ㄅㄚˇ"],
-  ["「你好」的「好」注音是？", "ㄏㄠˇ", "ㄏㄠˋ", "ㄏㄡˇ", "ㄏㄠ"],
+// ===== 格擋題庫：每題第一個數字是適合的年級（0 = 不分年級），接著是題目、正確答案、三個錯誤選項 =====
+const Q_EN = [
+  [1, "「蘋果」的英文是？", "apple", "banana", "orange", "grape"],
+  [1, "「狗」的英文是？", "dog", "cat", "pig", "bird"],
+  [1, "「貓」的英文是？", "cat", "dog", "fish", "duck"],
+  [1, "「紅色」的英文是？", "red", "blue", "green", "yellow"],
+  [1, "「藍色」的英文是？", "blue", "red", "black", "white"],
+  [1, "「一」的英文是？", "one", "two", "three", "ten"],
+  [1, "「三」的英文是？", "three", "two", "five", "eight"],
+  [1, "Hello 是什麼意思？", "你好", "再見", "謝謝", "對不起"],
+  [1, "Thank you 是什麼意思？", "謝謝", "你好", "再見", "早安"],
+  [1, "Goodbye 是什麼意思？", "再見", "你好", "謝謝", "早安"],
+  [1, "「二」的英文是？", "two", "one", "three", "ten"],
+  [1, "「綠色」的英文是？", "green", "red", "blue", "pink"],
+  [1, "「牛」的英文是？", "cow", "pig", "dog", "cat"],
+  [1, "「鴨子」的英文是？", "duck", "dog", "fish", "bird"],
+  [2, "Good morning 是什麼意思？", "早安", "晚安", "午安", "再見"],
+  [2, "「書」的英文是？", "book", "bag", "pen", "desk"],
+  [2, "「眼睛」的英文是？", "eye", "ear", "nose", "mouth"],
+  [2, "「媽媽」的英文是？", "mother", "father", "sister", "brother"],
+  [2, "「大的」的英文是？", "big", "small", "long", "tall"],
+  [2, "「跑」的英文是？", "run", "jump", "swim", "fly"],
+  [2, "「魚」的英文是？", "fish", "bird", "frog", "bear"],
+  [2, "chicken 是什麼意思？", "雞", "鴨", "魚", "牛"],
+  [3, "「老師」的英文是？", "teacher", "student", "doctor", "farmer"],
+  [3, "「星期一」的英文是？", "Monday", "Sunday", "Friday", "Tuesday"],
+  [3, "「水」的英文是？", "water", "milk", "juice", "tea"],
+  [3, "「十二」的英文是？", "twelve", "twenty", "eleven", "two"],
+  [3, "「冬天」的英文是？", "winter", "summer", "spring", "fall"],
+  [3, "「快樂的」的英文是？", "happy", "sad", "angry", "tired"],
+  [3, "tiger 是什麼意思？", "老虎", "獅子", "猴子", "大象"],
+  [3, "elephant 是什麼意思？", "大象", "長頸鹿", "斑馬", "熊"],
+  [3, "umbrella 是什麼意思？", "雨傘", "帽子", "雨衣", "鞋子"],
+  [3, "I ___ a student.", "am", "is", "are", "be"],
+  [3, "She ___ my sister.", "is", "am", "are", "be"],
+  [3, "They ___ my friends.", "are", "is", "am", "be"],
+  [3, "I have ___ egg.", "an", "a", "two", "many"],
+  [3, "This is ___ cat.", "a", "an", "two", "these"],
+  [3, "one cat, two ___", "cats", "cat", "cates", "caties"],
+  [3, "How ___ are you? I'm ten.", "old", "many", "much", "tall"],
+  [4, "「醫院」的英文是？", "hospital", "school", "library", "park"],
+  [4, "「早餐」的英文是？", "breakfast", "lunch", "dinner", "snack"],
+  [4, "kitchen 是什麼意思？", "廚房", "臥室", "浴室", "客廳"],
+  [4, "rainy 是什麼意思？", "下雨的", "晴朗的", "颳風的", "下雪的"],
+  [4, "thirsty 是什麼意思？", "口渴的", "肚子餓的", "想睡的", "生氣的"],
+  [4, "Thursday 是什麼意思？", "星期四", "星期二", "星期三", "星期六"],
+  [4, "She ___ a red bike.", "has", "have", "is", "are"],
+  [4, "There ___ three books on the desk.", "are", "is", "am", "be"],
+  [4, "___ you like apples? Yes, I do.", "Do", "Does", "Are", "Is"],
+  [4, "I can ___ fast.", "run", "runs", "running", "ran"],
+  [4, "one box, two ___", "boxes", "boxs", "box", "boxies"],
+  [4, "What ___ is it? It's 3 o'clock.", "time", "day", "color", "name"],
+  [4, "The ball is ___ the box. (在箱子裡)", "in", "on", "under", "at"],
+  [4, "___ is your name? My name is Tom.", "What", "Who", "Where", "How"],
+  [4, "___ are you from? I'm from Taiwan.", "Where", "What", "Who", "When"],
+  [5, "He ___ to school every day.", "goes", "go", "going", "gone"],
+  [5, "___ he play basketball? Yes, he does.", "Does", "Do", "Is", "Are"],
+  [5, "Look! The boy ___ swimming now.", "is", "are", "am", "be"],
+  [5, "She likes ___ books.", "reading", "read", "reads", "to reading"],
+  [5, "My birthday is ___ May.", "in", "on", "at", "of"],
+  [5, "This is my brother. ___ name is Ben.", "His", "Her", "He", "Him"],
+  [5, "We ___ dinner at six every day.", "eat", "eats", "eating", "is eat"],
+  [5, "one child, two ___", "children", "childs", "childes", "child"],
+  [5, "He ___ like fish. (他不喜歡魚)", "doesn't", "don't", "isn't", "aren't"],
+  [5, "How ___ apples do you have?", "many", "much", "old", "long"],
+  [6, "Yesterday I ___ to the park.", "went", "go", "goes", "going"],
+  [6, "Tom is ___ than Amy. (比較高)", "taller", "tall", "tallest", "more tall"],
+  [6, "I ___ TV last night.", "watched", "watch", "watches", "watching"],
+  [6, "She is the ___ girl in her class. (最高)", "tallest", "taller", "tall", "most tall"],
+  [6, "We ___ visit Grandma tomorrow.", "will", "did", "were", "was"],
+  [6, "How ___ water do you drink every day?", "much", "many", "old", "long"],
+  [6, "There ___ a cat under the tree yesterday.", "was", "is", "were", "are"],
+  [6, "___ did you go last Sunday? I went to the zoo.", "Where", "What", "Who", "How"],
 ];
+const Q_ZH = [
+  [1, "注音「ㄅ」的下一個是？", "ㄆ", "ㄇ", "ㄈ", "ㄉ"],
+  [1, "「爸爸」的「爸」注音是？", "ㄅㄚˋ", "ㄅㄚ", "ㄆㄚˋ", "ㄅㄚˇ"],
+  [1, "「你好」的「好」注音是？", "ㄏㄠˇ", "ㄏㄠˋ", "ㄏㄡˇ", "ㄏㄠ"],
+  [1, "「日」加「月」是什麼字？", "明", "朋", "晶", "胖"],
+  [1, "「森」字裡有幾個「木」？", "3 個", "2 個", "4 個", "1 個"],
+  [1, "「大」的相反詞是？", "小", "多", "高", "長"],
+  [1, "「高」的相反詞是？", "矮", "大", "長", "胖"],
+  [1, "一（　）魚", "條", "隻", "匹", "張"],
+  [1, "一（　）書", "本", "張", "條", "匹"],
+  [1, "一（　）小狗", "隻", "條", "張", "本"],
+  [1, "上面「小」、下面「大」是什麼字？", "尖", "夾", "奈", "尘"],
+  [1, "「休」是人靠在什麼旁邊休息？", "木", "竹", "石", "山"],
+  [2, "「明」的部首是？", "日", "月", "目", "口"],
+  [2, "「媽」的部首是？", "女", "馬", "口", "人"],
+  [2, "「河」的部首是？", "水（氵）", "口", "可", "木"],
+  [2, "「花」的部首是？", "艸（艹）", "化", "人", "木"],
+  [2, "「木」加「目」是什麼字？", "相", "林", "查", "呆"],
+  [2, "「快樂」的相反詞是？", "難過", "高興", "開心", "快速"],
+  [2, "「開始」的相反詞是？", "結束", "出發", "開心", "起來"],
+  [2, "一（　）紙", "張", "條", "本", "顆"],
+  [2, "一（　）星星", "顆", "條", "張", "匹"],
+  [2, "一（　）筆", "支", "張", "顆", "匹"],
+  [2, "一（　）衣服", "件", "條", "顆", "匹"],
+  [2, "一（　）馬", "匹", "條", "張", "本"],
+  [2, "「床前明月光」的下一句是？", "疑是地上霜", "舉頭望明月", "低頭思故鄉", "處處聞啼鳥"],
+  [3, "「想」的部首是？", "心", "木", "目", "相"],
+  [3, "「蜜」的部首是？", "虫", "宀", "必", "山"],
+  [3, "「打」的部首是？", "手（扌）", "丁", "口", "木"],
+  [3, "「乾淨」的相反詞是？", "骯髒", "整齊", "清潔", "漂亮"],
+  [3, "「美麗」的相似詞是？", "漂亮", "醜陋", "可愛", "聰明"],
+  [3, "成語：守株待（　）", "兔", "鳥", "狗", "鹿"],
+  [3, "成語：對牛彈（　）", "琴", "歌", "笛", "鼓"],
+  [3, "成語：井底之（　）", "蛙", "魚", "龜", "蛇"],
+  [3, "形容人很多的成語是？", "人山人海", "一石二鳥", "畫蛇添足", "井底之蛙"],
+  [3, "「春眠不覺曉」的下一句是？", "處處聞啼鳥", "夜來風雨聲", "花落知多少", "疑是地上霜"],
+  [3, "「鋤禾日當午」的下一句是？", "汗滴禾下土", "誰知盤中飧", "粒粒皆辛苦", "處處聞啼鳥"],
+  [4, "成語：九（　）一毛", "牛", "羊", "馬", "豬"],
+  [4, "成語：畫蛇添（　）", "足", "尾", "頭", "眼"],
+  [4, "成語：亡羊補（　）", "牢", "洞", "門", "網"],
+  [4, "成語：狐假虎（　）", "威", "力", "皮", "吼"],
+  [4, "哪一個有錯字？", "再接再勵", "一心一意", "七上八下", "五顏六色"],
+  [4, "「白日依山盡」的下一句是？", "黃河入海流", "欲窮千里目", "更上一層樓", "低頭思故鄉"],
+  [4, "「時間像流水一樣」用的是什麼修辭？", "譬喻", "擬人", "誇飾", "排比"],
+  [4, "「雖然下雨，但是我們還是出門」是什麼關係？", "轉折", "因果", "並列", "假設"],
+  [5, "成語：半（　）而廢", "途", "路", "天", "夜"],
+  [5, "哪一個有錯字？", "迫不急待", "自言自語", "人山人海", "大吃一驚"],
+  [5, "「花兒對著我微笑」用的是什麼修辭？", "擬人", "譬喻", "誇飾", "設問"],
+  [5, "「他的聲音大到連屋頂都要掀翻了」是什麼修辭？", "誇飾", "擬人", "譬喻", "排比"],
+  [5, "「欲窮千里目」的下一句是？", "更上一層樓", "黃河入海流", "白日依山盡", "低頭思故鄉"],
+  [5, "「胸有成竹」的意思是？", "做事前已經很有把握", "肚子裡長了竹子", "很喜歡竹子", "心裡很緊張"],
+  [5, "「因為下雨，所以比賽延期」是什麼關係？", "因果", "轉折", "並列", "選擇"],
+  [6, "「杯弓蛇影」比喻什麼？", "疑神疑鬼，自己嚇自己", "射箭很準", "很會畫畫", "酒量很好"],
+  [6, "「破釜沉舟」比喻什麼？", "下定決心，不留退路", "東西壞掉了", "很會游泳", "做事粗心"],
+  [6, "「莫名其妙」的「莫」是什麼意思？", "沒有", "不要", "黑暗", "大家"],
+  [6, "哪一句用了「排比」修辭？", "春天來了，花開了，草綠了，鳥叫了", "他跑得像風一樣快", "太陽公公對我笑", "我餓得可以吃下一頭牛"],
+  [6, "「三人行，必有我師焉」是誰說的？", "孔子", "孟子", "李白", "老子"],
+  [6, "「一寸光陰一寸金」是在提醒我們什麼？", "珍惜時間", "存錢", "多買金子", "早點睡覺"],
+];
+// 數學：固定題目 + 依年級自動出的計算題（見 mathGen）
 const Q_MATH = [
-  ["8 + 7 = ?", "15", "14", "16", "13"],
-  ["15 − 9 = ?", "6", "7", "5", "8"],
-  ["6 × 7 = ?", "42", "36", "48", "49"],
-  ["9 × 8 = ?", "72", "64", "81", "63"],
-  ["56 ÷ 8 = ?", "7", "6", "8", "9"],
-  ["45 ÷ 5 = ?", "9", "8", "7", "10"],
-  ["25 + 38 = ?", "63", "53", "61", "73"],
-  ["100 − 47 = ?", "53", "63", "57", "43"],
-  ["12 × 5 = ?", "60", "50", "55", "65"],
-  ["7 × 0 = ?", "0", "7", "1", "70"],
-  ["3 × 4 + 2 = ?", "14", "18", "20", "12"],
-  ["20 − 4 × 3 = ?", "8", "48", "12", "16"],
-  ["(5 + 3) × 2 = ?", "16", "11", "13", "10"],
-  ["1 公尺 = 幾公分？", "100", "10", "1000", "50"],
-  ["1 公斤 = 幾公克？", "1000", "100", "10", "500"],
-  ["1 小時 = 幾分鐘？", "60", "100", "30", "24"],
-  ["1 天有幾小時？", "24", "12", "60", "30"],
-  ["一年有幾個月？", "12", "10", "52", "365"],
-  ["一星期有幾天？", "7", "5", "6", "10"],
-  ["三角形有幾個角？", "3", "4", "5", "6"],
-  ["正方形有幾條邊？", "4", "3", "5", "6"],
-  ["1/2 + 1/2 = ?", "1", "2/4", "1/4", "2"],
-  ["3/4 和 1/2，哪個比較大？", "3/4", "1/2", "一樣大", "不能比"],
-  ["0.5 + 0.3 = ?", "0.8", "0.53", "8", "0.08"],
-  ["2、4、6、8，下一個是？", "10", "9", "12", "16"],
-  ["1、3、5、7，下一個是？", "9", "8", "10", "11"],
-  ["5、10、15、20，下一個是？", "25", "30", "21", "22"],
-  ["一枝筆 12 元，買 3 枝要幾元？", "36", "15", "32", "39"],
-  ["24 顆糖平分給 4 人，每人幾顆？", "6", "4", "8", "5"],
-  ["有 20 元，買了 13 元的餅乾，剩幾元？", "7", "8", "6", "33"],
-  ["長 5 公分、寬 3 公分的長方形，面積是？", "15 平方公分", "8 平方公分", "16 平方公分", "30 平方公分"],
-  ["邊長 4 公分的正方形，周長是？", "16 公分", "8 公分", "12 公分", "20 公分"],
-  ["3 點整，時針和分針的夾角是？", "90 度", "60 度", "45 度", "180 度"],
-  ["哪一個是偶數？", "14", "9", "21", "35"],
-  ["哪一個是奇數？", "17", "12", "20", "8"],
-  ["1000 是幾個 100？", "10", "100", "1", "1000"],
+  [1, "三角形有幾個角？", "3", "4", "5", "6"],
+  [1, "正方形有幾條邊？", "4", "3", "5", "6"],
+  [1, "2、4、6、8，下一個是？", "10", "9", "12", "16"],
+  [1, "一星期有幾天？", "7", "5", "6", "10"],
+  [2, "1、3、5、7，下一個是？", "9", "8", "10", "11"],
+  [2, "5、10、15、20，下一個是？", "25", "30", "21", "22"],
+  [2, "1 公尺 = 幾公分？", "100", "10", "1000", "50"],
+  [2, "1 天有幾小時？", "24", "12", "60", "30"],
+  [2, "哪一個是偶數？", "14", "9", "21", "35"],
+  [2, "哪一個是奇數？", "17", "12", "20", "8"],
+  [2, "有 20 元，買了 13 元的餅乾，剩幾元？", "7", "8", "6", "33"],
+  [3, "1 小時 = 幾分鐘？", "60", "100", "30", "24"],
+  [3, "1 公斤 = 幾公克？", "1000", "100", "10", "500"],
+  [3, "1000 是幾個 100？", "10", "100", "1", "1000"],
+  [3, "一枝筆 12 元，買 3 枝要幾元？", "36", "15", "32", "39"],
+  [3, "24 顆糖平分給 4 人，每人幾顆？", "6", "4", "8", "5"],
+  [3, "3/4 和 1/2，哪個比較大？", "3/4", "1/2", "一樣大", "不能比"],
+  [4, "長 5 公分、寬 3 公分的長方形，面積是？", "15 平方公分", "8 平方公分", "16 平方公分", "30 平方公分"],
+  [4, "邊長 4 公分的正方形，周長是？", "16 公分", "8 公分", "12 公分", "20 公分"],
+  [4, "3 點整，時針和分針的夾角是？", "90 度", "60 度", "45 度", "180 度"],
+  [4, "0.5 + 0.3 = ?", "0.8", "0.53", "8", "0.08"],
+  [4, "一個直角是幾度？", "90 度", "180 度", "45 度", "60 度"],
+  [5, "三角形三個內角加起來是幾度？", "180 度", "90 度", "360 度", "270 度"],
+  [5, "1/2 和 2/4 哪個比較大？", "一樣大", "1/2", "2/4", "不能比"],
+  [5, "長方體有幾個面？", "6", "4", "8", "12"],
+  [5, "12 和 18 的最大公因數是？", "6", "3", "2", "36"],
+  [6, "4 和 6 的最小公倍數是？", "12", "24", "2", "10"],
+  [6, "圓周率大約是？", "3.14", "2.14", "3.41", "1.14"],
+  [6, "一件衣服原價 500 元，打八折是多少元？", "400", "420", "450", "80"],
+  [6, "時速 60 公里，2 小時可以走幾公里？", "120", "62", "30", "160"],
 ];
 const Q_BRAIN = [
-  ["什麼東西越洗越髒？", "水", "衣服", "碗", "手"],
-  ["什麼路最窄？", "冤家路窄", "小路", "山路", "單行道"],
-  ["什麼門永遠關不上？", "球門", "大門", "鐵門", "車門"],
-  ["什麼東西是你的，別人卻用得比你多？", "你的名字", "你的錢", "你的筆", "你的衣服"],
-  ["什麼瓜不能吃？", "傻瓜", "西瓜", "木瓜", "苦瓜"],
-  ["什麼蛋不能吃？", "笨蛋", "雞蛋", "鴨蛋", "鵝蛋"],
-  ["什麼牛不會吃草？", "蝸牛", "乳牛", "水牛", "黃牛"],
-  ["什麼人一年只工作一天？", "聖誕老公公", "老師", "醫生", "警察"],
-  ["小明的爸爸有三個兒子：大毛、二毛，第三個叫什麼？", "小明", "三毛", "四毛", "大明"],
-  ["哪一種布剪不斷？", "瀑布", "棉布", "麻布", "絲布"],
-  ["什麼字全世界的人都念錯？", "錯", "對", "字", "念"],
-  ["什麼車寸步難行？", "風車", "火車", "汽車", "腳踏車"],
-  ["什麼書在書店買不到？", "秘書", "故事書", "漫畫書", "課本"],
-  ["天氣越熱，什麼東西越愛跑出來？", "汗", "冰", "雪", "雨"],
-  ["什麼人最怕太陽？", "雪人", "老人", "小孩", "農夫"],
-  ["什麼東西有很多牙齒，卻從來不咬人？", "梳子", "鯊魚", "老虎", "鱷魚"],
-  ["哪一個月有 28 天？", "每個月都有", "只有二月", "沒有", "十二月"],
-  ["什麼東西一說出它的名字就不見了？", "安靜", "聲音", "影子", "秘密"],
-  ["什麼東西只會往上，永遠不會往下？", "年齡", "氣球", "電梯", "樓梯"],
-  ["什麼東西有眼睛卻看不見？", "針", "魚", "貓", "鳥"],
-  ["小白加小白等於什麼？", "小白兔（two）", "大白", "白白", "小黑"],
-  ["哪一種動物最沒有方向感？", "麋鹿（迷路）", "鴿子", "螞蟻", "老鷹"],
-  ["什麼水不能喝？", "薪水", "開水", "礦泉水", "汽水"],
-  ["什麼帽子不能戴？", "螺絲帽", "棒球帽", "安全帽", "草帽"],
-  ["天氣越熱，什麼東西爬得越高？", "溫度計", "猴子", "蝸牛", "太陽"],
-  ["什麼路不能走？", "電路", "馬路", "小路", "山路"],
-  ["什麼數字倒過來看會變大？", "6", "8", "1", "0"],
-  ["什麼東西別人請你吃，你一定不想吃？", "吃虧", "蛋糕", "糖果", "冰淇淋"],
-  ["什麼動物天天熬夜？", "熊貓（黑眼圈）", "小狗", "兔子", "小雞"],
-  ["哪一個海沒有水？", "辭海", "東海", "黃海", "北海"],
+  [0, "什麼東西越洗越髒？", "水", "衣服", "碗", "手"],
+  [0, "什麼路最窄？", "冤家路窄", "小路", "山路", "單行道"],
+  [0, "什麼門永遠關不上？", "球門", "大門", "鐵門", "車門"],
+  [0, "什麼東西是你的，別人卻用得比你多？", "你的名字", "你的錢", "你的筆", "你的衣服"],
+  [0, "什麼瓜不能吃？", "傻瓜", "西瓜", "木瓜", "苦瓜"],
+  [0, "什麼蛋不能吃？", "笨蛋", "雞蛋", "鴨蛋", "鵝蛋"],
+  [0, "什麼牛不會吃草？", "蝸牛", "乳牛", "水牛", "黃牛"],
+  [0, "什麼人一年只工作一天？", "聖誕老公公", "老師", "醫生", "警察"],
+  [0, "小明的爸爸有三個兒子：大毛、二毛，第三個叫什麼？", "小明", "三毛", "四毛", "大明"],
+  [0, "哪一種布剪不斷？", "瀑布", "棉布", "麻布", "絲布"],
+  [0, "什麼字全世界的人都念錯？", "錯", "對", "字", "念"],
+  [0, "什麼車寸步難行？", "風車", "火車", "汽車", "腳踏車"],
+  [0, "什麼書在書店買不到？", "秘書", "故事書", "漫畫書", "課本"],
+  [0, "天氣越熱，什麼東西越愛跑出來？", "汗", "冰", "雪", "雨"],
+  [0, "什麼人最怕太陽？", "雪人", "老人", "小孩", "農夫"],
+  [0, "什麼東西有很多牙齒，卻從來不咬人？", "梳子", "鯊魚", "老虎", "鱷魚"],
+  [0, "哪一個月有 28 天？", "每個月都有", "只有二月", "沒有", "十二月"],
+  [0, "什麼東西一說出它的名字就不見了？", "安靜", "聲音", "影子", "秘密"],
+  [0, "什麼東西只會往上，永遠不會往下？", "年齡", "氣球", "電梯", "樓梯"],
+  [0, "什麼東西有眼睛卻看不見？", "針", "魚", "貓", "鳥"],
+  [0, "小白加小白等於什麼？", "小白兔（two）", "大白", "白白", "小黑"],
+  [0, "哪一種動物最沒有方向感？", "麋鹿（迷路）", "鴿子", "螞蟻", "老鷹"],
+  [0, "什麼水不能喝？", "薪水", "開水", "礦泉水", "汽水"],
+  [0, "什麼帽子不能戴？", "螺絲帽", "棒球帽", "安全帽", "草帽"],
+  [0, "天氣越熱，什麼東西爬得越高？", "溫度計", "猴子", "蝸牛", "太陽"],
+  [0, "什麼路不能走？", "電路", "馬路", "小路", "山路"],
+  [0, "什麼數字倒過來看會變大？", "6", "8", "1", "0"],
+  [0, "什麼東西別人請你吃，你一定不想吃？", "吃虧", "蛋糕", "糖果", "冰淇淋"],
+  [0, "什麼動物天天熬夜？", "熊貓（黑眼圈）", "小狗", "兔子", "小雞"],
+  [0, "哪一個海沒有水？", "辭海", "東海", "黃海", "北海"],
 ];
+
+// 依年級自動出計算題，每次數字都不一樣
+function mathGen(g) {
+  const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const near = (ans, steps) => {                   // 用接近的數字當錯誤選項
+    const out = new Set();
+    for (const d of steps.sort(() => Math.random() - 0.5)) { const v = ans + d; if (v >= 0 && v !== ans) out.add(v); if (out.size === 3) break; }
+    let k = 2; while (out.size < 3) { if (ans + k !== ans) out.add(ans + k); k++; }
+    return [...out];
+  };
+  const q = (text, ans, wrong) => [g, text, String(ans), ...wrong.map(String)];
+  const kinds = {
+    1: [() => { const a = R(1, 9), b = R(1, 9); return q(a + " + " + b + " = ?", a + b, near(a + b, [1, -1, 2, -2, 10])); },
+        () => { const a = R(6, 18), b = R(1, a - 1); return q(a + " − " + b + " = ?", a - b, near(a - b, [1, -1, 2, -2])); }],
+    2: [() => { const a = R(12, 68), b = R(11, 99 - a); return q(a + " + " + b + " = ?", a + b, near(a + b, [10, -10, 1, -1, 11])); },
+        () => { const a = R(40, 99), b = R(11, a - 5); return q(a + " − " + b + " = ?", a - b, near(a - b, [10, -10, 1, -1, 2])); },
+        () => { const a = R(2, 5), b = R(2, 9); return q(a + " × " + b + " = ?", a * b, near(a * b, [a, -a, 1, -1, 2])); }],
+    3: [() => { const a = R(3, 9), b = R(3, 9); return q(a + " × " + b + " = ?", a * b, near(a * b, [a, -a, b, -b, 1])); },
+        () => { const b = R(2, 9), c = R(2, 9); return q(b * c + " ÷ " + b + " = ?", c, near(c, [1, -1, 2, -2])); },
+        () => { const a = R(120, 560), b = R(110, 430); return q(a + " + " + b + " = ?", a + b, near(a + b, [100, -100, 10, -10, 1])); }],
+    4: [() => { const a = R(12, 48), b = R(3, 9); return q(a + " × " + b + " = ?", a * b, near(a * b, [b, -b, 10, -10, 1])); },
+        () => { const b = R(3, 9), c = R(12, 60); return q(b * c + " ÷ " + b + " = ?", c, near(c, [1, -1, 10, -10, 2])); },
+        () => { const n = pick([5, 7, 8, 9]), a = R(1, n - 2), b = R(1, n - 1 - a);
+                return q(a + "/" + n + " + " + b + "/" + n + " = ?", (a + b) + "/" + n, [(a + b) + "/" + (n * 2), (a + b + 1) + "/" + n, Math.abs(a - b) + "/" + n]); }],
+    5: [() => { const a = R(2, 9), b = R(3, 9); return q("0." + a + " × " + b + " = ?", (a * b / 10).toString(), [(a * b).toString(), ((a * b + 1) / 10).toString(), (a * b / 100).toString()]); },
+        () => { const [x, y, s] = pick([["1/2", "1/4", "3/4"], ["1/3", "1/6", "1/2"], ["1/2", "1/3", "5/6"], ["1/4", "1/8", "3/8"]]);
+                return q(x + " + " + y + " = ?", s, [x.split("/")[0] * 1 + y.split("/")[0] * 1 + "/" + (x.split("/")[1] * 1 + y.split("/")[1] * 1), "1", "2/" + y.split("/")[1]].filter(v => v !== s)); },
+        () => { const b = R(2, 9) * 2, h = R(3, 9); return q("底 " + b + "、高 " + h + " 的三角形，面積是？", b * h / 2, near(b * h / 2, [b * h / 2, b, -1, 1])); }],
+    6: [() => { const p = pick([10, 20, 25, 50]), n = pick([40, 60, 80, 120, 200]); return q(n + " 的 " + p + "% 是多少？", n * p / 100, near(n * p / 100, [n * p / 100, 10, -5, 5])); },
+        () => { const r = pick([3, 4, 5, 10]); return q("半徑 " + r + " 公分的圓，面積是？（圓周率 3.14）", +(r * r * 3.14).toFixed(2), [+(r * 2 * 3.14).toFixed(2), +(r * 3.14).toFixed(2), +(r * r * 3.14 + 1).toFixed(2)]); },
+        () => { const a = R(2, 9), b = R(2, 9), c = R(2, 5); return q("(" + a + " + " + b + ") × " + c + " = ?", (a + b) * c, [a + b * c, (a + b) * c + c, (a + b) * c - 1]); }],
+  };
+  const r = pick(kinds[Math.min(6, Math.max(1, g))])();
+  const seen = new Set(); r.splice(2, 4, ...r.slice(2).filter(v => !seen.has(v) && seen.add(v)));
+  while (r.length < 6) r.push(String(+r[2] + r.length * 3));   // 萬一錯誤選項重複，補一個
+  return r;
+}
 const BANKS = {
   en: { label: "國小英文", tag: "英文", q: Q_EN },
   zh: { label: "國小國語", tag: "國語", q: Q_ZH },
   math: { label: "國小數學", tag: "數學", q: Q_MATH },
   brain: { label: "腦筋急轉彎", tag: "急轉彎", q: Q_BRAIN },
 };
+const GRADES = ["", "一年級", "二年級", "三年級", "四年級", "五年級", "六年級"];
 // 勾選的題庫（會記在這台裝置上）
 var banks = (() => { try { const b = JSON.parse(localStorage.getItem("thumbsumo-banks")); if (Array.isArray(b)) { const ok = b.filter(k => BANKS[k]); if (ok.length) return ok; } } catch (e) {} return ["en"]; })();
-var deckSig = "";
-function nextQuestion() {                          // 把勾選的題庫混在一起洗牌，出完一輪才重洗
-  const sig = banks.join();
-  if (!deck.length || deckSig !== sig) {
-    deck = banks.flatMap(k => BANKS[k].q.map((_, i) => [k, i])).sort(() => Math.random() - 0.5);
-    deckSig = sig;
-  }
-  const [k, i] = deck.pop(), q = BANKS[k].q[i];
-  const opts = q.slice(1).map((t, j) => ({ t, ok: j === 0 })).sort(() => Math.random() - 0.5);
-  return { text: (banks.length > 1 ? "〔" + BANKS[k].tag + "〕" : "") + q[0], opts };
+var decks = {};
+// 某個題庫裡適合這個年級的題目：本年級和前一個年級（太少就再往下補）
+function poolFor(k, g) {
+  const all = BANKS[k].q.map((q, i) => [k, i, q[0]]);
+  let pool = all.filter(x => x[2] === 0 || x[2] === g || x[2] === g - 1);
+  if (pool.length < 10) pool = all.filter(x => x[2] <= g);
+  if (k === "math") for (let n = 0; n < 14; n++) pool.push(["math", -1, g]);   // 自動出的計算題
+  return pool;
+}
+function nextQuestion(g) {                         // 把勾選的題庫混在一起洗牌，出完一輪才重洗
+  g = Math.min(6, Math.max(1, g | 0 || 3));
+  const sig = banks.join() + "@" + g;
+  if (!decks[sig] || !decks[sig].length) decks[sig] = banks.flatMap(k => poolFor(k, g)).sort(() => Math.random() - 0.5);
+  const [k, i] = decks[sig].pop(), q = i < 0 ? mathGen(g) : BANKS[k].q[i];
+  const opts = q.slice(2).map((t, j) => ({ t, ok: j === 0 })).sort(() => Math.random() - 0.5);
+  return { text: (banks.length > 1 ? "〔" + BANKS[k].tag + "〕" : "") + q[1], opts };
 }
 const QUIZ_KEYS = [null, ["1", "2", "3", "4"], ["7", "8", "9", "0"]];
 const QUIZ_TIME = 10000;
 
 function startQuiz(round = 1) {                  // 蓄力結束：畫面停住，讓對手答題
-  const def = 3 - special, q = nextQuestion(), need = sup ? 2 : 1;
+  const def = 3 - special, q = nextQuestion(P[def].grade), need = sup ? 2 : 1;
   quiz = { def, q, t0: performance.now(), done: false, lastSec: 10, round, need };
   freeze = 1;                                     // 保持發招定格畫面
   const $q = id => document.getElementById(id);
@@ -1439,6 +1523,17 @@ function backToSetup() {
 buildSetup();
 
 // ===== 題庫選擇 =====
+// 每位選手自己的年級：被放絕技時，依防守方的年級出題
+[1, 2].forEach(n => {
+  const sel = $("gr" + n);
+  GRADES.forEach((t, g) => { if (g) { const o = document.createElement("option"); o.value = g; o.textContent = t; sel.appendChild(o); } });
+  sel.value = P[n].grade;
+  sel.addEventListener("change", () => {
+    P[n].grade = +sel.value;
+    try { localStorage.setItem("thumbsumo-grade" + n, sel.value); } catch (e) {}
+    Net.sendCfg();
+  });
+});
 function buildBanks() {
   const box = $("bankList"), locked = Net.role === "guest";
   box.innerHTML = "";
@@ -1446,7 +1541,7 @@ function buildBanks() {
     const b = document.createElement("button");
     b.type = "button"; b.className = "bk" + (banks.includes(k) ? " on" : ""); b.disabled = locked;
     b.textContent = BANKS[k].label;
-    const sm = document.createElement("small"); sm.textContent = BANKS[k].q.length + " 題"; b.appendChild(sm);
+    const sm = document.createElement("small"); sm.textContent = BANKS[k].q.length + (k === "math" ? " 題＋計算題" : " 題"); b.appendChild(sm);
     b.addEventListener("click", () => toggleBank(k));
     box.appendChild(b);
   });
@@ -1590,7 +1685,7 @@ var Net = (() => {
   function sendCfg(both) {
     if (!N.conn) return;
     applyNames();
-    send({ t: "cfg", p: N.me, name: $("n" + N.me).value, type: Object.keys(TYPES).find(k => TYPES[k] === P[N.me].type) });
+    send({ t: "cfg", p: N.me, name: $("n" + N.me).value, type: Object.keys(TYPES).find(k => TYPES[k] === P[N.me].type), grade: P[N.me].grade });
   }
 
   function onData(m) {
@@ -1600,6 +1695,7 @@ var Net = (() => {
         const p = m.p === 1 ? 1 : 2; if (p === N.me) return;
         $("n" + p).value = String(m.name || "").slice(0, 6);
         if (TYPES[m.type]) P[p].type = TYPES[m.type];
+        if (m.grade >= 1 && m.grade <= 6) { P[p].grade = m.grade | 0; $("gr" + p).value = P[p].grade; }
         applyNames(); setPos(); buildSetup(); refreshSetup(); break;
       }
       case "banks":
