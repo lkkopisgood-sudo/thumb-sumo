@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="拇指相撲">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
+<script src="peerjs.min.js" defer></script>
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>拇指相撲</title>
 <meta name="claude:search" content="兩人同一支手機對戰的拇指相撲遊戲。左右兩邊各有大按鈕，狂點把對手推出土俵，怒氣滿了可放絕技，防守方答對國小英文題就能格擋。日式相撲場館的深色畫面，有音效與背景音樂。">
@@ -161,6 +162,29 @@
     body.touch .qopts button { padding: 9px 6px; font-size: 18px; }
     body.touch .qresult { margin-top: 6px; font-size: 18px; }
   }
+
+  /* ===== 連線對戰 ===== */
+  #modeBox { display: flex; gap: 10px; justify-content: center; margin: 0 0 14px; }
+  .mode { font-family: inherit; font-size: 17px; font-weight: 900; padding: 10px 18px; border-radius: 12px; cursor: pointer;
+          border: 2px solid #5a3a22; background: rgba(255,255,255,.05); color: #b99a70; }
+  .mode.on { border-color: var(--gold); background: rgba(232,194,106,.18); color: var(--gold); box-shadow: 0 0 10px rgba(232,194,106,.35); }
+  #lobby { max-width: 560px; margin: 0 auto 14px; padding: 14px; border-radius: 12px; background: rgba(20,12,8,.7); border: 2px solid #5a3a22; }
+  #lobby .row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  #lobby button, #lobby input { font-family: inherit; font-size: 18px; font-weight: 900; border-radius: 10px; padding: 9px 16px; }
+  #lobby button { border: 0; cursor: pointer; color: #3a2200; background: linear-gradient(#ffe27a, #e09a10); box-shadow: 0 3px 0 #8a5a00; }
+  #lobby button:disabled { opacity: .5; cursor: default; }
+  #lobby input { width: 6.5em; text-align: center; letter-spacing: 4px; text-transform: uppercase; color: #2a170c; background: var(--paper); border: 2px solid var(--wood); }
+  #lobby .or { color: #b99a70; }
+  #lobbyStatus { margin-top: 10px; min-height: 1.4em; color: #d9c6a2; line-height: 1.6; }
+  #lobbyStatus.ok { color: #8cff8c; } #lobbyStatus.ng { color: #ff8a74; }
+  #roomCode { font-size: 34px; letter-spacing: 8px; color: var(--gold); font-family: Arial, sans-serif; }
+  .card.locked { opacity: .55; pointer-events: none; }
+  .card .you { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 6px; font-size: 13px; background: var(--gold); color: #2a170c; }
+  body.online .btns .col.theirs { opacity: .22; pointer-events: none; filter: grayscale(.6); }
+  .qopts button:disabled { opacity: .75; cursor: default; }
+  body:not(.ingame) #netBadge { display: none !important; }
+  #netBadge { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(4px, env(safe-area-inset-bottom));
+              font-size: 12px; color: #b99a70; background: rgba(0,0,0,.55); padding: 2px 10px; border-radius: 10px; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -188,6 +212,21 @@
 </div>
 
 <div id="setup">
+  <div id="modeBox">
+    <button id="modeLocal" class="mode on" type="button">同一台對戰</button>
+    <button id="modeOnline" class="mode" type="button">連線對戰</button>
+  </div>
+  <div id="lobby" hidden>
+    <div class="row" id="lobbyMenu">
+      <button id="hostBtn" type="button">建立房間</button>
+      <span class="or">或</span>
+      <input id="joinCode" maxlength="4" placeholder="房號" autocomplete="off" inputmode="latin">
+      <button id="joinBtn" type="button">加入</button>
+    </div>
+    <div id="roomInfo" hidden>房號 <span id="roomCode"></span><br><button id="shareBtn" type="button">傳邀請連結給朋友</button></div>
+    <div id="lobbyStatus"></div>
+  </div>
+  <div id="setupBody">
   <h2>選手設定</h2>
   <div class="cards">
     <div class="card r">
@@ -204,12 +243,14 @@
     </div>
   </div>
   <button id="startBtn" type="button">開始比賽</button>
+  </div>
 </div>
+<div id="netBadge" hidden></div>
 
 <div id="controls" hidden>
   <div class="btns">
-    <div class="col"><button id="b1">紅方：推！(A)</button><button id="sb1" class="sp">絕技 (S)</button></div>
-    <div class="col"><button id="b2">藍方：推！(L)</button><button id="sb2" class="sp">絕技 (K)</button></div>
+    <div class="col" id="col1"><button id="b1">紅方：推！(A)</button><button id="sb1" class="sp">絕技 (S)</button></div>
+    <div class="col" id="col2"><button id="b2">藍方：推！(L)</button><button id="sb2" class="sp">絕技 (K)</button></div>
   </div>
   <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿了就放絕技：紅方按 S，藍方按 K。對手放絕技時，答對英文題就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始／再來一局，按 M 開關聲音。</p>
   <button id="backBtn" class="back" type="button">← 回選手設定</button>
@@ -387,6 +428,10 @@ const Sound = (() => {
     boing(up) { tone(up ? 330 : 260, 0.22, { type: "triangle", to: up ? 700 : 520, slide: 0.07, vol: 0.28 }); }
   };
 })();
+// 連線時，房主的音效也會傳到對手的手機播放
+const SoundRaw = Object.assign({}, Sound);
+const SFX = Object.keys(Sound).filter(k => typeof Sound[k] === "function" && !["init", "setMuted", "isMuted"].includes(k));
+SFX.forEach(k => { Sound[k] = (...a) => { SoundRaw[k](...a); if (typeof Net !== "undefined" && Net.role === "host" && Net.conn) Net.send({ t: "snd", n: k, a }); }; });
 // 瀏覽器規定要有使用者操作才能發出聲音，所以第一次點擊或按鍵時啟動
 document.addEventListener("pointerdown", () => Sound.init(), true);
 document.addEventListener("keydown", () => Sound.init(), true);
@@ -511,11 +556,35 @@ function startQuiz() {                           // 蓄力結束：畫面停住�
     b.type = "button";
     b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>";
     b.appendChild(document.createTextNode(o.t));
-    b.addEventListener("click", () => answerQuiz(i));
+    b.addEventListener("click", () => tapAnswer(i));
     box.appendChild(b);
   });
   $q("quiz").hidden = false;
   Sound.quiz();
+  quizView(def, P[special].type.skill.name);
+  if (Net.role === "host") Net.send({ t: "quiz", def, text: q.text, opts: q.opts.map(o => o.t), ok: q.opts.findIndex(o => o.ok), sp: special });
+}
+
+// 連線時：只有防守方那支手機能作答，另一邊看得到題目但不能點
+function quizView(def, skill) {
+  const mine = !Net.role || def === Net.me;
+  document.querySelectorAll("#qopts button").forEach(b => { b.disabled = !mine; });
+  if (!mine) document.getElementById("qhead").textContent = "⏳ " + P[def].name + " 正在答題，答對就能擋下你的「" + skill + "」";
+}
+function tapAnswer(i) {
+  if (!quiz || quiz.done) return;
+  if (Net.role && quiz.def !== Net.me) return;
+  if (Net.role === "guest") { quiz.done = true; Net.send({ t: "ans", i }); return; }
+  answerQuiz(i);
+}
+function showQuizResult(opts, i) {
+  const ok = i >= 0 && opts[i].ok;
+  const btns = document.getElementById("qopts").children;
+  opts.forEach((o, k) => { if (o.ok) btns[k].classList.add("ok"); else if (k === i) btns[k].classList.add("ng"); });
+  const r = document.getElementById("qresult");
+  if (ok) { r.textContent = "答對了！格擋成功！"; r.className = "qresult ok"; }
+  else { r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + opts.find(o => o.ok).t; r.className = "qresult ng"; }
+  return ok;
 }
 
 function quizTick() {                             // 每一幀更新倒數
@@ -534,15 +603,9 @@ function quizTick() {                             // 每一幀更新倒數
 function answerQuiz(i) {
   if (!quiz || quiz.done) return;
   quiz.done = true;
-  const opts = quiz.q.opts, ok = i >= 0 && opts[i].ok;
-  const btns = document.getElementById("qopts").children;
-  opts.forEach((o, k) => { if (o.ok) btns[k].classList.add("ok"); else if (k === i) btns[k].classList.add("ng"); });
-  const r = document.getElementById("qresult");
-  if (ok) { r.textContent = "答對了！格擋成功！"; r.className = "qresult ok"; Sound.block(); }
-  else {
-    r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + opts.find(o => o.ok).t;
-    r.className = "qresult ng"; Sound.wrong();
-  }
+  const opts = quiz.q.opts, ok = showQuizResult(opts, i);
+  if (ok) Sound.block(); else Sound.wrong();
+  if (Net.role === "host") Net.send({ t: "qres", i });
   const cur = quiz;
   setTimeout(() => {
     if (quiz !== cur) return;                     // 中途回到設定畫面就不處理
@@ -1074,7 +1137,7 @@ function draw() {
   if (freeze > 0) drawFreeze();
 
   ctx.textAlign = "center";
-  if (state === "setup") banner("選好選手後，按下方「開始比賽」");
+  if (state === "setup") banner(Net.role === "guest" && Net.conn ? "選好你的選手，等房主開始比賽" : "選好選手後，按下方「開始比賽」");
   if (state === "ready") banner(TOUCH ? "點推擊鈕開始！" : "按空白鍵開始！");
   if (state === "over" && overTick > 40) banner(P[winner].name + "獲勝！", TOUCH ? "點推擊鈕再來一局" : "按空白鍵再來一局");
 }
@@ -1090,15 +1153,25 @@ function banner(t1, t2) {
   ctx.strokeText(txt, 300, 34); ctx.fillStyle = "#f6dc9a"; ctx.fillText(txt, 300, 34);
 }
 
-function loop() { update(); draw(); requestAnimationFrame(loop); }
-loop();
+function loop() {
+  if (Net.role === "guest") Net.guestFrame();      // 連線的對手：畫面跟著房主走
+  else { update(); if (Net.role === "host") Net.sendSnap(); }
+  draw(); requestAnimationFrame(loop);
+}
+// 所有操作都經過這裡：連線時只能操作自己的選手，對手那邊的操作會傳給房主
+function act(k, p) {
+  if (Net.role) { if (!Net.conn) return; p = Net.me; }
+  if (Net.role === "guest") { if (k === "push" && state === "playing") buzz(8); Net.send({ t: "in", k }); return; }
+  if (k === "push") push(p); else if (k === "sp") useSpecial(p); else if (k === "start") start();
+}
 
 document.addEventListener("keydown", e => {
   if (e.repeat) return;               // 必須一下一下狂按
   if (e.target && e.target.tagName === "INPUT") return;
   if (quiz) {                                     // 答題中：只有防守方的作答鍵有效
-    const i = QUIZ_KEYS[quiz.def].indexOf(e.key);
-    if (i >= 0) answerQuiz(i);
+    let i = QUIZ_KEYS[quiz.def].indexOf(e.key);
+    if (i < 0 && Net.role) i = Math.max(QUIZ_KEYS[1].indexOf(e.key), QUIZ_KEYS[2].indexOf(e.key));
+    if (i >= 0) tapAnswer(i);
     if (e.code === "Space") e.preventDefault();
     return;
   }
@@ -1106,22 +1179,22 @@ document.addEventListener("keydown", e => {
   if (state === "setup") return;   // 輸入名字時不觸發遊戲
   if (document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();
   const k = e.key.toLowerCase();
-  if (k === "a") push(1);
-  else if (k === "l") push(2);
-  else if (k === "s") useSpecial(1);
-  else if (k === "k") useSpecial(2);
-  else if (e.code === "Space") { e.preventDefault(); start(); }
+  if (k === "a") act("push", 1);
+  else if (k === "l") act("push", 2);
+  else if (k === "s") act("sp", 1);
+  else if (k === "k") act("sp", 2);
+  else if (e.code === "Space") { e.preventDefault(); act("start"); }
 });
 
 // 手機／滑鼠按鈕
 function bind(id, p) {
   const b = document.getElementById(id);
-  b.addEventListener("pointerdown", e => { e.preventDefault(); if (state !== "playing") start(); else push(p); });
+  b.addEventListener("pointerdown", e => { e.preventDefault(); if (state !== "playing") act("start"); else act("push", p); });
 }
 bind("b1", 1); bind("b2", 2);
-document.getElementById("sb1").addEventListener("pointerdown", e => { e.preventDefault(); useSpecial(1); });
-document.getElementById("sb2").addEventListener("pointerdown", e => { e.preventDefault(); useSpecial(2); });
-canvas.addEventListener("pointerdown", start);
+document.getElementById("sb1").addEventListener("pointerdown", e => { e.preventDefault(); act("sp", 1); });
+document.getElementById("sb2").addEventListener("pointerdown", e => { e.preventDefault(); act("sp", 2); });
+canvas.addEventListener("pointerdown", () => act("start"));
 
 function toggleMute() {
   Sound.setMuted(!Sound.isMuted());
@@ -1149,7 +1222,7 @@ function buildSetup() {
       b.type = "button";
       b.className = "tb" + (P[n].type === t ? " on" : "");
       b.innerHTML = "<b>" + t.label + "</b>" + t.sub;
-      b.addEventListener("click", () => { P[n].type = t; setPos(); buildSetup(); });   // 畫面上的選手會即時變身
+      b.addEventListener("click", () => { P[n].type = t; setPos(); buildSetup(); Net.sendCfg(); });   // 畫面上的選手會即時變身
       box.appendChild(b);
     });
     showInfo(n);
@@ -1159,10 +1232,15 @@ function buildSetup() {
 function applyNames() {
   [1, 2].forEach(n => { P[n].name = $("n" + n).value.trim() || DEFAULT_NAMES[n]; });
 }
-$("n1").addEventListener("input", applyNames);
-$("n2").addEventListener("input", applyNames);
+$("n1").addEventListener("input", () => { applyNames(); Net.sendCfg(); });
+$("n2").addEventListener("input", () => { applyNames(); Net.sendCfg(); });
 
 $("startBtn").addEventListener("click", () => {
+  if (Net.role === "guest") return;
+  if (Net.role === "host") { if (!Net.conn) return; Net.send({ t: "begin" }); }
+  startMatch();
+});
+function startMatch() {
   applyNames();
   $("nm1").textContent = P[1].name; $("nm2").textContent = P[2].name;
   $("b1").textContent = P[1].name + (TOUCH ? "\n推！" : "：推！(A)"); $("b2").textContent = P[2].name + (TOUCH ? "\n推！" : "：推！(L)");
@@ -1171,16 +1249,240 @@ $("startBtn").addEventListener("click", () => {
   score1 = score2 = 0; $("s1").textContent = 0; $("s2").textContent = 0;
   reset(); state = "ready";
   $("setup").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
+  $("col1").classList.toggle("theirs", Net.role && Net.me !== 1);
+  $("col2").classList.toggle("theirs", Net.role && Net.me !== 2);
   if (document.activeElement) document.activeElement.blur();
-});
-$("backBtn").addEventListener("click", () => {
+}
+$("backBtn").addEventListener("click", () => { if (Net.conn) Net.send({ t: "back" }); backToSetup(); });
+function backToSetup() {
   if (quiz) closeQuiz();
   Sound.stopBgm();
   state = "setup"; reset();
   $("setup").hidden = false; $("hud").hidden = true; $("controls").hidden = true;
   document.body.classList.remove("ingame");
-});
+}
 buildSetup();
+
+// ===== 連線對戰（WebRTC 點對點，用 PeerJS 的免費配對服務牽線）=====
+// 房主（紅方）跑整個遊戲，每一幀把狀態傳給對手；對手（藍方）只送出自己的操作。
+var Net = (() => {
+  const PREFIX = "thumbsumo-v1-", CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const qs = new URLSearchParams(location.search);
+  // 測試用：?peerhost=localhost:9000 改用自己架的配對伺服器
+  const peerOpts = () => {
+    const h = qs.get("peerhost"); if (!h) return { debug: 0 };
+    const [host, port] = h.split(":");
+    return { host, port: +port || 443, path: "/", secure: location.protocol === "https:" && host !== "localhost", debug: 0 };
+  };
+  const N = { role: null, me: 0, conn: null, peer: null, code: "" };
+  let snap = null, frame = 0, qTimer = null;
+
+  function status(t, cls) { const el = $("lobbyStatus"); el.textContent = t; el.className = cls || ""; }
+  function badge() {
+    const b = $("netBadge");
+    b.hidden = !N.role;
+    b.textContent = N.conn ? "🟢 連線中・房號 " + N.code + "・你是" + (N.me === 1 ? "紅方" : "藍方") : "🔴 未連線";
+  }
+  function send(m) { if (N.conn && N.conn.open) try { N.conn.send(m); } catch (e) {} }
+  N.send = send;
+
+  function setMode(online) {
+    $("modeLocal").classList.toggle("on", !online); $("modeOnline").classList.toggle("on", online);
+    $("lobby").hidden = !online;
+    if (!online) { leave(); refreshSetup(); }
+    else { refreshSetup(); if (!N.role) status("一人按「建立房間」，另一人輸入房號加入。"); $("modeBox").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  }
+  // 設定畫面：連線時只能改自己那一張卡
+  function refreshSetup() {
+    const online = $("modeOnline").classList.contains("on");
+    document.body.classList.toggle("online", !!N.role);
+    $("setupBody").hidden = online && !N.conn;
+    $("lobbyMenu").hidden = !!N.role;
+    $("roomInfo").hidden = N.role !== "host";
+    [1, 2].forEach(n => {
+      const card = document.querySelector(n === 1 ? ".card.r" : ".card.b");
+      card.classList.toggle("locked", !!N.role && N.me !== n);
+      const h = card.querySelector("h3"); h.querySelector(".you")?.remove();
+      if (N.role && N.me === n) { const y = document.createElement("span"); y.className = "you"; y.textContent = "你"; h.appendChild(y); }
+    });
+    const sb = $("startBtn");
+    sb.disabled = N.role === "guest";
+    sb.textContent = N.role === "guest" ? "等房主按開始…" : "開始比賽";
+    sb.style.opacity = N.role === "guest" ? .6 : "";
+    badge();
+  }
+
+  function newPeer(id) { return id ? new Peer(id, peerOpts()) : new Peer(peerOpts()); }
+  function errText(e) {
+    const t = e && e.type;
+    if (t === "peer-unavailable") return "找不到這個房間，請確認房號，或請朋友重新建立房間。";
+    if (t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed") return "連不上配對伺服器，請確認有網路後再試一次。";
+    if (t === "browser-incompatible" || t === "webrtc") return "這個瀏覽器不支援連線對戰，請改用 Chrome 或 Safari。";
+    return "連線出了問題（" + (t || e) + "），請再試一次。";
+  }
+
+  function host(tries = 0) {
+    if (typeof Peer === "undefined") return status("連線元件還沒載入，請確認有網路後重新整理頁面。", "ng");
+    leave();
+    N.code = Array.from({ length: 4 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join("");
+    N.role = "host"; N.me = 1;
+    status("建立房間中…");
+    const peer = N.peer = newPeer(PREFIX + N.code);
+    peer.on("open", () => {
+      $("roomCode").textContent = N.code;
+      status("把房號告訴朋友，或按上面的按鈕傳邀請連結。等待對手加入…"); refreshSetup();
+    });
+    peer.on("connection", c => {
+      if (N.conn && N.conn.open) { c.on("open", () => { c.send({ t: "full" }); setTimeout(() => c.close(), 300); }); return; }
+      wire(c);
+    });
+    peer.on("error", e => {
+      if (e.type === "unavailable-id" && tries < 5) return host(tries + 1);
+      if (e.type === "peer-unavailable") return;
+      status(errText(e), "ng"); if (!N.conn) { leave(); refreshSetup(); }
+    });
+    refreshSetup();
+  }
+
+  function join(code) {
+    code = (code || "").trim().toUpperCase();
+    if (code.length !== 4) return status("房號是 4 個字，例如 K7Q2。", "ng");
+    if (typeof Peer === "undefined") return status("連線元件還沒載入，請確認有網路後重新整理頁面。", "ng");
+    leave();
+    N.role = "guest"; N.me = 2; N.code = code;
+    status("連線到房間 " + code + "…"); refreshSetup();
+    const peer = N.peer = newPeer();
+    peer.on("open", () => {
+      const c = peer.connect(PREFIX + code, { reliable: true });
+      wire(c);
+      setTimeout(() => { if (N.peer === peer && !N.conn) { status("連不上房間 " + code + "，可能是網路擋住了點對點連線，換成手機熱點試試看。", "ng"); leave(); refreshSetup(); } }, 15000);
+    });
+    peer.on("error", e => { status(errText(e), "ng"); if (!N.conn) { leave(); refreshSetup(); } });
+  }
+
+  function wire(c) {
+    c.on("open", () => {
+      N.conn = c;
+      status("連上了！" + (N.role === "host" ? "選好選手後按「開始比賽」。" : "選好你的選手，等房主開始。"), "ok");
+      refreshSetup(); sendCfg(true);
+    });
+    c.on("data", onData);
+    c.on("close", () => lost());
+    c.on("error", () => lost());
+  }
+  function lost() {
+    if (!N.conn) return;
+    N.conn = null;
+    const wasHost = N.role === "host";
+    if (!$("setup").hidden) {} else backToSetup();
+    status("對手離線了。" + (wasHost ? "房間還在，可以等他重新加入。" : "請重新輸入房號加入。"), "ng");
+    if (!wasHost) leave();
+    refreshSetup();
+  }
+  function leave() {
+    if (N.conn) try { N.conn.close(); } catch (e) {}
+    if (N.peer) try { N.peer.destroy(); } catch (e) {}
+    N.conn = N.peer = null; N.role = null; N.me = 0; snap = null;
+  }
+
+  function sendCfg(both) {
+    if (!N.conn) return;
+    applyNames();
+    send({ t: "cfg", p: N.me, name: $("n" + N.me).value, type: Object.keys(TYPES).find(k => TYPES[k] === P[N.me].type) });
+  }
+
+  function onData(m) {
+    if (!m || typeof m !== "object") return;
+    switch (m.t) {
+      case "cfg": {
+        const p = m.p === 1 ? 1 : 2; if (p === N.me) return;
+        $("n" + p).value = String(m.name || "").slice(0, 6);
+        if (TYPES[m.type]) P[p].type = TYPES[m.type];
+        applyNames(); setPos(); buildSetup(); refreshSetup(); break;
+      }
+      case "full": status("這個房間已經有兩個人在玩了。", "ng"); leave(); refreshSetup(); break;
+      case "begin": if (N.role === "guest") startMatch(); break;
+      case "back": backToSetup(); break;
+      case "in":                                        // 房主收到對手的操作
+        if (N.role !== "host") return;
+        if (m.k === "push") push(2); else if (m.k === "sp") useSpecial(2); else if (m.k === "start") start();
+        break;
+      case "ans": if (N.role === "host" && quiz && quiz.def === 2 && Number.isInteger(m.i) && m.i >= 0 && m.i < 4) answerQuiz(m.i); break;
+      case "snd": if (N.role === "guest" && SFX.includes(m.n)) SoundRaw[m.n](...(m.a || [])); break;
+      case "s": if (N.role === "guest") snap = m; break;
+      case "quiz": if (N.role === "guest") guestQuiz(m); break;
+      case "qres": if (N.role === "guest" && quiz) {
+        quiz.done = true;
+        const ok = showQuizResult(quiz.q.opts, m.i);
+        clearTimeout(qTimer); qTimer = setTimeout(closeQuiz, ok ? 900 : 1600);
+      } break;
+    }
+  }
+
+  // 對手畫面的答題卡：題目、選項和房主一樣，倒數自己跑
+  function guestQuiz(m) {
+    const def = m.def, opts = m.opts.map((t, i) => ({ t: String(t), ok: i === m.ok }));
+    quiz = { def, q: { text: String(m.text), opts }, t0: performance.now(), done: false, lastSec: 10 };
+    const $q = id => document.getElementById(id);
+    $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
+    $q("qhead").textContent = "🛡️ " + P[def].name + " 的格擋挑戰！答對就能擋下「" + P[m.sp].type.skill.name + "」";
+    $q("qtext").textContent = quiz.q.text;
+    $q("qresult").textContent = ""; $q("qresult").className = "qresult";
+    const box = $q("qopts"); box.innerHTML = "";
+    opts.forEach((o, i) => {
+      const b = document.createElement("button"); b.type = "button";
+      b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>"; b.appendChild(document.createTextNode(o.t));
+      b.addEventListener("click", () => tapAnswer(i)); box.appendChild(b);
+    });
+    $q("quiz").hidden = false;
+    quizView(def, P[m.sp].type.skill.name);
+  }
+
+  // 房主：每一幀把遊戲狀態傳過去（約 1KB）
+  const r1 = v => Math.round(v * 10) / 10;
+  N.sendSnap = () => {
+    if (!N.conn || state === "setup") return;
+    send({ t: "s", mid, ms: r1(midShown), st: state, w: winner, s1: score1, s2: score2, sh: shake, p1: r1(pulse1), p2: r1(pulse2),
+           g1: gauge1, g2: gauge2, u1: stun1, u2: stun2, fz: freeze, fm: freezeMax, sp: special, hl: hitsLeft,
+           fl: r1(flash), po: r1(pop), hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
+           k: sparks.map(s => [Math.round(s.x), Math.round(s.y), Math.round(s.life), s.c]) });
+  };
+  N.guestFrame = () => {
+    if (quiz && !quiz.done) {                       // 倒數只顯示，時間到由房主判定
+      const left = Math.max(0, QUIZ_TIME - (performance.now() - quiz.t0)), sec = Math.ceil(left / 1000);
+      $("qbar").style.width = (left / QUIZ_TIME * 100) + "%";
+      $("qsec").textContent = "剩下 " + sec + " 秒"; $("qsec").className = "qsec" + (sec <= 3 ? " hurry" : "");
+    }
+    const m = snap; if (!m) { updateBars(); return; }
+    mid = m.mid; midShown = m.ms; state = m.st; winner = m.w; shake = m.sh; pulse1 = m.p1; pulse2 = m.p2;
+    gauge1 = m.g1; gauge2 = m.g2; stun1 = m.u1; stun2 = m.u2; freeze = m.fz; freezeMax = m.fm; special = m.sp; hitsLeft = m.hl;
+    flash = m.fl; pop = m.po; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
+    sparks = (m.k || []).map(a => ({ x: a[0], y: a[1], vx: 0, vy: 0, life: a[2], c: a[3] }));
+    if (score1 !== m.s1 || score2 !== m.s2) { score1 = m.s1; score2 = m.s2; $("s1").textContent = score1; $("s2").textContent = score2; }
+    setPos(); updateBars(); snap = null;
+  };
+  N.sendCfg = () => sendCfg();
+
+  $("modeLocal").addEventListener("click", () => setMode(false));
+  $("modeOnline").addEventListener("click", () => setMode(true));
+  $("hostBtn").addEventListener("click", () => host());
+  $("joinBtn").addEventListener("click", () => join($("joinCode").value));
+  $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter") join($("joinCode").value); });
+  $("shareBtn").addEventListener("click", async () => {
+    const url = location.origin + location.pathname + "?room=" + N.code + (qs.get("peerhost") ? "&peerhost=" + qs.get("peerhost") : "");
+    const text = "來玩拇指相撲！房號 " + N.code;
+    try { if (navigator.share) { await navigator.share({ title: "拇指相撲", text, url }); return; } } catch (e) { if (e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(text + " " + url); status("邀請連結已複製，貼給朋友就好。", "ok"); }
+    catch (e) { status("請把這個連結傳給朋友：" + url, "ok"); }
+  });
+  // 從邀請連結進來：直接加入那個房間
+  window.addEventListener("load", () => {
+    const room = qs.get("room");
+    if (room) { setMode(true); $("joinCode").value = room.toUpperCase(); join(room); }
+  });
+  return N;
+})();
+loop();
 
 // 手機：全螢幕、鎖橫向、改掉鍵盤提示
 function goFullscreen() {
