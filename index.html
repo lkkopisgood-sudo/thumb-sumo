@@ -46,6 +46,11 @@
   .bar.r .fill { background: linear-gradient(90deg, #8f1f14, #ff6a4a); }
   .bar.b .fill { background: linear-gradient(270deg, #123c70, #4aa0ff); margin-left: auto; }
   .bar span { position: absolute; inset: 0; line-height: 20px; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(232,194,106,.8); }
+  .bar.max { border-color: #fff3b0; animation: glowMax .25s infinite alternate; }
+  .bar.max .fill { background: linear-gradient(90deg, #ff3b1f, #ffd84a, #ff3b1f); }
+  @keyframes glowMax { from { box-shadow: 0 0 6px 1px #ffb020; } to { box-shadow: 0 0 22px 6px #ff6a20; } }
+  .btns button.sp.max { background: linear-gradient(#ff9a5a, #d8301a) !important; color: #fff !important; box-shadow: 0 4px 0 #6e1209 !important; }
   .bar.full { border-color: var(--gold); animation: glow .4s infinite alternate; }
   @keyframes glow { from { box-shadow: 0 0 0 var(--gold); } to { box-shadow: 0 0 16px 3px var(--gold); } }
 
@@ -252,7 +257,7 @@
     <div class="col" id="col1"><button id="b1">紅方：推！(A)</button><button id="sb1" class="sp">絕技 (S)</button></div>
     <div class="col" id="col2"><button id="b2">藍方：推！(L)</button><button id="sb2" class="sp">絕技 (K)</button></div>
   </div>
-  <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿了就放絕技：紅方按 S，藍方按 K。對手放絕技時，答對英文題就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始／再來一局，按 M 開關聲音。</p>
+  <p class="tip">狂按推擊鍵把對方推出擂台！怒氣滿 1 格就能放絕技（紅方 S、藍方 K），累積到 2 格會變成更強的「奧義」，對手要連續答對 2 題才擋得住。對手放絕技時，答對英文題就能格擋（紅方用 1~4、藍方用 7 8 9 0 作答，也可以直接點選項）。按空白鍵開始／再來一局，按 M 開關聲音。</p>
   <button id="backBtn" class="back" type="button">← 回選手設定</button>
 </div>
 
@@ -270,15 +275,18 @@ const TYPES = {
   big: { label: "大", sub: "重量級", scale: 1.18, r: 64, step: 12, gain: 3, resist: 0.8,
     stars: ["★★☆", "★★★", "★☆☆"],
     skill: { name: "泰山壓頂", push: 150, hits: 1, stun: 55, freeze: 100, shake: 22,
-             desc: "蓄力最久，但一擊推開最遠（約 10 步），對手暈眩約 0.9 秒。" } },
+             desc: "蓄力最久，但一擊推開最遠（約 10 步），對手暈眩約 0.9 秒。" },
+    ult: { name: "天崩地裂", push: 250, hits: 1, stun: 80, freeze: 130, shake: 30, desc: "一記重擊推開約 17 步，對手暈眩約 1.3 秒。" } },
   mid: { label: "中", sub: "均衡型", scale: 1.0, r: 54, step: 15, gain: 4, resist: 1.0,
     stars: ["★★☆", "★★☆", "★★☆"],
     skill: { name: "怒濤張手", push: 120, hits: 1, stun: 45, freeze: 85, shake: 16,
-             desc: "最均衡的一擊，推開約 8 步，對手暈眩約 0.75 秒。" } },
+             desc: "最均衡的一擊，推開約 8 步，對手暈眩約 0.75 秒。" },
+    ult: { name: "怒濤萬丈", push: 210, hits: 2, stun: 65, freeze: 115, shake: 24, desc: "連續兩記重擊推開約 14 步，對手暈眩約 1.1 秒。" } },
   small: { label: "小", sub: "敏捷型", scale: 0.86, r: 46, step: 18, gain: 5, resist: 1.15,
     stars: ["★★★", "★☆☆", "★★★"],
     skill: { name: "疾風連擊", push: 135, hits: 3, stun: 30, freeze: 65, shake: 10,
-             desc: "發招最快，連續三擊共推開約 9 步，暈眩較短（0.5 秒），怒氣也累積最快。" } }
+             desc: "發招最快，連續三擊共推開約 9 步，暈眩較短（0.5 秒），怒氣也累積最快。" },
+    ult: { name: "疾風亂舞", push: 230, hits: 5, stun: 45, freeze: 95, shake: 14, desc: "五連擊共推開約 15 步，對手暈眩約 0.75 秒。" } }
 };
 const P = [null, { name: "阿福", type: TYPES.mid }, { name: "春仔", type: TYPES.mid }];
 const EDGE_L = 40, EDGE_R = 560;   // 擂台邊界
@@ -293,6 +301,10 @@ const GAIN_HIT = 1;    // 被推的一方也會累積怒氣（逆轉機會）
 let gauge1 = 0, gauge2 = 0, stun1 = 0, stun2 = 0;
 let freeze = 0, freezeMax = 1, special = 0, hitsLeft = 0, hitTimer = 0;
 let flash = 0, pop = 0, sparks = [];
+let sup = 0;          // 1 = 這次放的是滿 2 格的「奧義」
+const GMAX = 200;     // 怒氣最多累積 2 格
+const REMATCH = 210;  // 分出勝負後約 3.5 秒內不能開下一局，讓大家看完搖屁股
+function curSkill() { return sup ? P[special].type.ult : P[special].type.skill; }
 let hitstop = 0, slow = 0, overTick = 0;   // 命中停頓、慢動作計時、勝負後計時
 
 // ===== 音效與背景音樂（全部用 Web Audio 即時合成，不需要外部音檔）=====
@@ -439,10 +451,11 @@ document.addEventListener("keydown", () => Sound.init(), true);
 const CELE = 40;      // 勝負判定後幾幀開始慶祝（等擊飛畫面播完）
 
 function setPos() { p1x = midShown - P[1].type.r; p2x = midShown + P[2].type.r; }
-function reset() { mid = midShown = 300; winner = 0; gauge1 = gauge2 = stun1 = stun2 = freeze = special = hitsLeft = 0; blockFx = 0; if (typeof closeQuiz === "function" && quiz) closeQuiz(); hitstop = slow = overTick = 0; sparks = []; setPos(); }
+function reset() { mid = midShown = 300; winner = 0; gauge1 = gauge2 = stun1 = stun2 = freeze = special = hitsLeft = 0; blockFx = 0; if (typeof closeQuiz === "function" && quiz) closeQuiz(); hitstop = slow = overTick = 0; sup = 0; sparks = []; setPos(); }
 reset();
 
 function start() {
+  if (state === "over" && overTick < REMATCH) return;   // 還在慶祝，先別急著開下一局
   if (state === "ready" || state === "over") { reset(); state = "playing"; Sound.start(); }
 }
 
@@ -455,26 +468,28 @@ function push(player) {
   if (player === 1) {
     if (stun1 > 0) return;                       // 暈眩中不能動
     mid += me.step * foe.resist; pulse1 = 8;
-    gauge1 = Math.min(100, gauge1 + me.gain);
-    gauge2 = Math.min(100, gauge2 + GAIN_HIT);
+    gauge1 = Math.min(GMAX, gauge1 + me.gain);
+    gauge2 = Math.min(GMAX, gauge2 + GAIN_HIT);
   } else {
     if (stun2 > 0) return;
     mid -= me.step * foe.resist; pulse2 = 8;
-    gauge2 = Math.min(100, gauge2 + me.gain);
-    gauge1 = Math.min(100, gauge1 + GAIN_HIT);
+    gauge2 = Math.min(GMAX, gauge2 + me.gain);
+    gauge1 = Math.min(GMAX, gauge1 + GAIN_HIT);
   }
   shake = 4;
   Sound.push(); buzz(8);
-  if ((was1 < 100 && gauge1 >= 100) || (was2 < 100 && gauge2 >= 100)) Sound.ready();
+  if ([100, GMAX].some(v => (was1 < v && gauge1 >= v) || (was2 < v && gauge2 >= v))) Sound.ready();
 }
 
 function useSpecial(player) {
   if (state !== "playing" || locked()) return;
   if (player === 1 && (gauge1 < 100 || stun1 > 0)) return;
   if (player === 2 && (gauge2 < 100 || stun2 > 0)) return;
-  if (player === 1) { gauge1 = 0; pulse1 = 10; } else { gauge2 = 0; pulse2 = 10; }
+  const g = player === 1 ? gauge1 : gauge2;
+  sup = g >= GMAX ? 1 : 0;                        // 滿 2 格：放出奧義，一次用掉 2 格
+  if (player === 1) { gauge1 -= sup ? GMAX : 100; pulse1 = 10; } else { gauge2 -= sup ? GMAX : 100; pulse2 = 10; }
   special = player;
-  freezeMax = freeze = P[player].type.skill.freeze;   // 先定格，演出發招畫面
+  freezeMax = freeze = curSkill().freeze;   // 先定格，演出發招畫面
   Sound.charge(freezeMax / 60); buzz([40, 40, 80]);
 }
 
@@ -541,13 +556,13 @@ function nextQuestion() {
 const QUIZ_KEYS = [null, ["1", "2", "3", "4"], ["7", "8", "9", "0"]];
 const QUIZ_TIME = 10000;
 
-function startQuiz() {                           // 蓄力結束：畫面停住，讓對手答題
-  const def = 3 - special, q = nextQuestion();
-  quiz = { def, q, t0: performance.now(), done: false, lastSec: 10 };
+function startQuiz(round = 1) {                  // 蓄力結束：畫面停住，讓對手答題
+  const def = 3 - special, q = nextQuestion(), need = sup ? 2 : 1;
+  quiz = { def, q, t0: performance.now(), done: false, lastSec: 10, round, need };
   freeze = 1;                                     // 保持發招定格畫面
   const $q = id => document.getElementById(id);
   $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
-  $q("qhead").textContent = "🛡️ " + P[def].name + " 的格擋挑戰！答對就能擋下「" + P[special].type.skill.name + "」";
+  $q("qhead").textContent = quizHead(def, curSkill().name, round, need);
   $q("qtext").textContent = q.text;
   $q("qresult").textContent = ""; $q("qresult").className = "qresult";
   const box = $q("qopts"); box.innerHTML = "";
@@ -561,15 +576,20 @@ function startQuiz() {                           // 蓄力結束：畫面停住�
   });
   $q("quiz").hidden = false;
   Sound.quiz();
-  quizView(def, P[special].type.skill.name);
-  if (Net.role === "host") Net.send({ t: "quiz", def, text: q.text, opts: q.opts.map(o => o.t), ok: q.opts.findIndex(o => o.ok), sp: special });
+  quizView(def, curSkill().name, round, need);
+  if (Net.role === "host") Net.send({ t: "quiz", def, text: q.text, opts: q.opts.map(o => o.t), ok: q.opts.findIndex(o => o.ok), sp: special, sup, round, need });
+}
+function quizHead(def, skill, round, need) {
+  return need > 1 ? "🛡️ " + P[def].name + " 的奧義格擋！要連續答對 2 題才能擋下「" + skill + "」（第 " + round + "/2 題）"
+                  : "🛡️ " + P[def].name + " 的格擋挑戰！答對就能擋下「" + skill + "」";
 }
 
 // 連線時：只有防守方那支手機能作答，另一邊看得到題目但不能點
-function quizView(def, skill) {
+function quizView(def, skill, round, need) {
   const mine = !Net.role || def === Net.me;
   document.querySelectorAll("#qopts button").forEach(b => { b.disabled = !mine; });
-  if (!mine) document.getElementById("qhead").textContent = "⏳ " + P[def].name + " 正在答題，答對就能擋下你的「" + skill + "」";
+  if (!mine) document.getElementById("qhead").textContent = "⏳ " + P[def].name + " 正在答題，" +
+    (need > 1 ? "要連續答對 2 題才能擋下你的「" + skill + "」（第 " + round + "/2 題）" : "答對就能擋下你的「" + skill + "」");
 }
 function tapAnswer(i) {
   if (!quiz || quiz.done) return;
@@ -577,12 +597,12 @@ function tapAnswer(i) {
   if (Net.role === "guest") { quiz.done = true; Net.send({ t: "ans", i }); return; }
   answerQuiz(i);
 }
-function showQuizResult(opts, i) {
+function showQuizResult(opts, i, more) {
   const ok = i >= 0 && opts[i].ok;
   const btns = document.getElementById("qopts").children;
   opts.forEach((o, k) => { if (o.ok) btns[k].classList.add("ok"); else if (k === i) btns[k].classList.add("ng"); });
   const r = document.getElementById("qresult");
-  if (ok) { r.textContent = "答對了！格擋成功！"; r.className = "qresult ok"; }
+  if (ok) { r.textContent = more ? "答對了！再一題就擋住了！" : "答對了！格擋成功！"; r.className = "qresult ok"; }
   else { r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + opts.find(o => o.ok).t; r.className = "qresult ng"; }
   return ok;
 }
@@ -603,10 +623,12 @@ function quizTick() {                             // 每一幀更新倒數
 function answerQuiz(i) {
   if (!quiz || quiz.done) return;
   quiz.done = true;
-  const opts = quiz.q.opts, ok = showQuizResult(opts, i);
-  if (ok) Sound.block(); else Sound.wrong();
-  if (Net.role === "host") Net.send({ t: "qres", i });
+  const more = quiz.round < quiz.need && i >= 0 && quiz.q.opts[i].ok;   // 奧義：答對第 1 題，還要再答一題
+  const opts = quiz.q.opts, ok = showQuizResult(opts, i, more);
+  if (more) Sound.ready(); else if (ok) Sound.block(); else Sound.wrong();
+  if (Net.role === "host") Net.send({ t: "qres", i, more });
   const cur = quiz;
+  if (more) { setTimeout(() => { if (quiz === cur) startQuiz(cur.round + 1); }, 900); return; }
   setTimeout(() => {
     if (quiz !== cur) return;                     // 中途回到設定畫面就不處理
     closeQuiz();
@@ -619,9 +641,10 @@ function closeQuiz() { quiz = null; document.getElementById("quiz").hidden = tru
 
 function doBlock() {                              // 格擋成功：絕技被擋下，攻擊方被反震
   const atk = special, def = 3 - atk;
-  if (atk === 1) { mid -= 30; stun1 = 40; pulse2 = 12; gauge2 = Math.min(100, gauge2 + 30); }
-  else { mid += 30; stun2 = 40; pulse1 = 12; gauge1 = Math.min(100, gauge1 + 30); }
-  special = 0; slow = 30; shake = 12; blockFx = 1; flash = 0.5;
+  const back = sup ? 50 : 30;                     // 擋下奧義，反震更大
+  if (atk === 1) { mid -= back; stun1 = 40; pulse2 = 12; gauge2 = Math.min(GMAX, gauge2 + 30); }
+  else { mid += back; stun2 = 40; pulse1 = 12; gauge1 = Math.min(GMAX, gauge1 + 30); }
+  special = 0; sup = 0; slow = 30; shake = 12; blockFx = 1; flash = 0.5;
   for (let i = 0; i < 30; i++) {
     sparks.push({ x: midShown, y: 140, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.9) * 9,
                   life: 25 + Math.random() * 20, c: "#ffe07a" });
@@ -629,11 +652,11 @@ function doBlock() {                              // 格擋成功：絕技被擋
 }
 
 function applyUltimate() {                       // 定格結束，開始出招
-  hitsLeft = P[special].type.skill.hits; hitTimer = 0;
+  hitsLeft = curSkill().hits; hitTimer = 0;
 }
 
 function doHit() {                               // 絕技的每一擊
-  const p = special, sk = P[p].type.skill, per = sk.push / sk.hits;
+  const p = special, sk = curSkill(), per = sk.push / sk.hits;
   if (p === 1) { mid += per; pulse1 = 14; } else { mid -= per; pulse2 = 14; }
   hitsLeft--;
   const last = hitsLeft === 0;
@@ -648,17 +671,22 @@ function doHit() {                               // 絕技的每一擊
   hitTimer = 9;
   hitstop = last ? (sk.hits === 1 ? 20 : 14) : 6;   // 命中瞬間畫面停住，讓人看清楚
   slow = 50;                                         // 之後用慢動作把對手推出去
-  if (last) special = 0;
+  if (last) { special = 0; sup = 0; }
 }
 
 function updateBars() {
   [[1, gauge1, "S"], [2, gauge2, "K"]].forEach(([n, g, k]) => {
     const fill = document.getElementById("g" + n);
-    fill.style.width = g + "%";
-    const full = g >= 100, nm = P[n].name;
-    document.getElementById("t" + n).textContent = full ? nm + "：絕技準備好了！" + (TOUCH ? "" : "按 " + k) : nm + " 怒氣 " + Math.floor(g) + "%";
+    fill.style.width = (g / GMAX * 100) + "%";
+    const full = g >= 100, max = g >= GMAX, nm = P[n].name, key = TOUCH ? "" : "按 " + k;
+    document.getElementById("t" + n).textContent = max ? nm + "：奧義準備好了！" + key
+      : full ? nm + "：絕技 ×1　" + Math.floor(g - 100) + "%" : nm + " 怒氣 " + Math.floor(g) + "%";
     fill.parentNode.classList.toggle("full", full);
-    document.getElementById("sb" + n).classList.toggle("ready", full);
+    fill.parentNode.classList.toggle("max", max);
+    const sb = document.getElementById("sb" + n);
+    sb.classList.toggle("ready", full); sb.classList.toggle("max", max);
+    const label = (max ? "🔥 奧義" : "⚡ 絕技") + (TOUCH ? "" : " (" + k + ")");
+    if (sb.textContent !== label) sb.textContent = label;
   });
 }
 
@@ -669,6 +697,7 @@ function checkWin() {
 
 function endGame(w) {
   winner = w; state = "over"; hitsLeft = 0; special = 0;
+  sup = 0;
   if (w === 1) score1++; else score2++;
   document.getElementById("s1").textContent = score1;
   document.getElementById("s2").textContent = score2;
@@ -1017,7 +1046,7 @@ function nameplate(px, p) {                        // 擂台前方的名牌（�
 }
 
 function drawFreeze() {                            // 發招蓄力演出
-  const p = special, col = p === 1 ? "#ff6a4a" : "#4aa0ff", sc = P[p].type.scale;
+  const p = special, col = sup ? "#ffb020" : p === 1 ? "#ff6a4a" : "#4aa0ff", sc = P[p].type.scale;
   const ax = p === 1 ? p1x : p2x, prog = 1 - freeze / freezeMax, t = freezeMax - freeze;
   ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(0, 0, 600, 300);
   ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = 0.55;
@@ -1049,10 +1078,11 @@ function drawFreeze() {                            // 發招蓄力演出
   ctx.save(); ctx.translate(300, 270); ctx.scale(sz, sz); ctx.globalAlpha = k;
   ctx.textAlign = "center"; ctx.lineJoin = "round";
   ctx.font = "bold 16px sans-serif"; ctx.fillStyle = "#fff";
-  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText(P[p].name + " 的絕技", 0, -22);
-  ctx.fillText(P[p].name + " 的絕技", 0, -22);
-  ctx.font = "bold 44px sans-serif";
-  const name = P[p].type.skill.name + "！";
+  const head = P[p].name + (sup ? " 的奧義（2 格）" : " 的絕技");
+  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText(head, 0, -22);
+  ctx.fillText(head, 0, -22);
+  ctx.font = "bold " + (sup ? 50 : 44) + "px sans-serif";
+  const name = (sup ? "奧義・" : "") + curSkill().name + "！";
   ctx.lineWidth = 8; ctx.strokeStyle = "#fff"; ctx.strokeText(name, 0, 20);
   ctx.fillStyle = col; ctx.fillText(name, 0, 20);
   ctx.restore();
@@ -1075,6 +1105,8 @@ function draw() {
   if (state === "playing") {
     if (gauge1 >= 100) aura(p1x, "255,120,80");
     if (gauge2 >= 100) aura(p2x, "90,160,255");
+    if (gauge1 >= GMAX) aura(p1x, "255,210,80");
+    if (gauge2 >= GMAX) aura(p2x, "255,210,80");
   }
   const hide = freeze > 0 ? special : 0;           // 蓄力演出時，發招者由 drawFreeze 單獨畫（放大版）
   if (hide !== 1) drawBody(1);
@@ -1139,7 +1171,7 @@ function draw() {
   ctx.textAlign = "center";
   if (state === "setup") banner(Net.role === "guest" && Net.conn ? "選好你的選手，等房主開始比賽" : "選好選手後，按下方「開始比賽」");
   if (state === "ready") banner(TOUCH ? "點推擊鈕開始！" : "按空白鍵開始！");
-  if (state === "over" && overTick > 40) banner(P[winner].name + "獲勝！", TOUCH ? "點推擊鈕再來一局" : "按空白鍵再來一局");
+  if (state === "over" && overTick > 40) banner(P[winner].name + "獲勝！", overTick < REMATCH ? "" : TOUCH ? "點推擊鈕再來一局" : "按空白鍵再來一局");
 }
 
 function banner(t1, t2) {
@@ -1209,7 +1241,8 @@ function $(id) { return document.getElementById(id); }
 function showInfo(n) {
   const t = P[n].type, sk = t.skill;
   $("info" + n).innerHTML = "推力 " + t.stars[0] + "　防禦 " + t.stars[1] + "　怒氣累積 " + t.stars[2] +
-    "<br><b>絕技「" + sk.name + "」</b>：" + sk.desc;
+    "<br><b>絕技「" + sk.name + "」</b>（1 格）：" + sk.desc +
+    "<br><b>奧義「" + t.ult.name + "」</b>（2 格）：" + t.ult.desc + "對手要連續答對 2 題才擋得住。";
 }
 
 function buildSetup() {
@@ -1413,19 +1446,21 @@ var Net = (() => {
       case "quiz": if (N.role === "guest") guestQuiz(m); break;
       case "qres": if (N.role === "guest" && quiz) {
         quiz.done = true;
-        const ok = showQuizResult(quiz.q.opts, m.i);
-        clearTimeout(qTimer); qTimer = setTimeout(closeQuiz, ok ? 900 : 1600);
+        const ok = showQuizResult(quiz.q.opts, m.i, !!m.more);
+        clearTimeout(qTimer); if (!m.more) qTimer = setTimeout(closeQuiz, ok ? 900 : 1600);
       } break;
     }
   }
 
   // 對手畫面的答題卡：題目、選項和房主一樣，倒數自己跑
   function guestQuiz(m) {
+    clearTimeout(qTimer);
     const def = m.def, opts = m.opts.map((t, i) => ({ t: String(t), ok: i === m.ok }));
-    quiz = { def, q: { text: String(m.text), opts }, t0: performance.now(), done: false, lastSec: 10 };
+    const round = m.round || 1, need = m.need || 1, sk = m.sup ? P[m.sp].type.ult : P[m.sp].type.skill;
+    quiz = { def, q: { text: String(m.text), opts }, t0: performance.now(), done: false, lastSec: 10, round, need };
     const $q = id => document.getElementById(id);
     $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
-    $q("qhead").textContent = "🛡️ " + P[def].name + " 的格擋挑戰！答對就能擋下「" + P[m.sp].type.skill.name + "」";
+    $q("qhead").textContent = quizHead(def, sk.name, round, need);
     $q("qtext").textContent = quiz.q.text;
     $q("qresult").textContent = ""; $q("qresult").className = "qresult";
     const box = $q("qopts"); box.innerHTML = "";
@@ -1435,7 +1470,7 @@ var Net = (() => {
       b.addEventListener("click", () => tapAnswer(i)); box.appendChild(b);
     });
     $q("quiz").hidden = false;
-    quizView(def, P[m.sp].type.skill.name);
+    quizView(def, sk.name, round, need);
   }
 
   // 房主：每一幀把遊戲狀態傳過去（約 1KB）
@@ -1444,7 +1479,7 @@ var Net = (() => {
     if (!N.conn || state === "setup") return;
     send({ t: "s", mid, ms: r1(midShown), st: state, w: winner, s1: score1, s2: score2, sh: shake, p1: r1(pulse1), p2: r1(pulse2),
            g1: gauge1, g2: gauge2, u1: stun1, u2: stun2, fz: freeze, fm: freezeMax, sp: special, hl: hitsLeft,
-           fl: r1(flash), po: r1(pop), hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
+           fl: r1(flash), po: r1(pop), su: sup, hs: hitstop, sl: slow, ot: overTick, bf: r1(blockFx),
            k: sparks.map(s => [Math.round(s.x), Math.round(s.y), Math.round(s.life), s.c]) });
   };
   N.guestFrame = () => {
@@ -1456,7 +1491,7 @@ var Net = (() => {
     const m = snap; if (!m) { updateBars(); return; }
     mid = m.mid; midShown = m.ms; state = m.st; winner = m.w; shake = m.sh; pulse1 = m.p1; pulse2 = m.p2;
     gauge1 = m.g1; gauge2 = m.g2; stun1 = m.u1; stun2 = m.u2; freeze = m.fz; freezeMax = m.fm; special = m.sp; hitsLeft = m.hl;
-    flash = m.fl; pop = m.po; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
+    flash = m.fl; pop = m.po; sup = m.su || 0; hitstop = m.hs; slow = m.sl; overTick = m.ot; blockFx = m.bf;
     sparks = (m.k || []).map(a => ({ x: a[0], y: a[1], vx: 0, vy: 0, life: a[2], c: a[3] }));
     if (score1 !== m.s1 || score2 !== m.s2) { score1 = m.s1; score2 = m.s2; $("s1").textContent = score1; $("s2").textContent = score2; }
     setPos(); updateBars(); snap = null;
@@ -1496,7 +1531,7 @@ if (TOUCH) {
   document.querySelector(".card.r h3").textContent = "紅方（左邊）";
   document.querySelector(".card.b h3").textContent = "藍方（右邊）";
   $("sb1").textContent = "⚡ 絕技"; $("sb2").textContent = "⚡ 絕技";
-  document.querySelector(".tip").textContent = "狂點推擊鈕把對方推出擂台！怒氣滿了絕技鈕會發光，點下去放絕技。對手放絕技時，答對英文題就能格擋。";
+  document.querySelector(".tip").textContent = "狂點推擊鈕把對方推出擂台！怒氣滿 1 格可以放絕技，累積到 2 格會變成更強的「奧義」。對手放絕技時答對英文題就能格擋，奧義要連續答對 2 題。";
   document.addEventListener("contextmenu", e => e.preventDefault());
   document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
 }
