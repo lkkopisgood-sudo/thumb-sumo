@@ -102,6 +102,17 @@
   .qsec.hurry { color: #ff6a4a; font-weight: 900; }
   .qtext { font-family: "Noto Serif TC", sans-serif; font-size: 22px; font-weight: 900; margin: 6px 0 10px; color: #fff; line-height: 1.4; }
   .qopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .qtext.qpic { display: flex; justify-content: center; margin: 4px 0 8px; }
+  .jigboard { width: 168px; height: 168px; border-radius: 8px; border: 3px solid #8a5a1f; }
+  .picrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; font-size: 38px; line-height: 1.2; font-family: sans-serif; }
+  .picrow.small { font-size: 28px; }
+  .picrow { align-items: center; }
+  .picrow .grp { display: inline-flex; flex-wrap: wrap; justify-content: center; max-width: 3.4em; padding: 2px 4px; border: 2px dashed rgba(255,216,74,.6); border-radius: 10px; }
+  .picgrid { display: grid; grid-template-columns: repeat(3, 56px); gap: 4px; font-size: 38px; font-family: sans-serif; }
+  .picgrid span { background: rgba(255,255,255,.1); border-radius: 8px; text-align: center; line-height: 56px; }
+  .picbig { font-size: 76px; line-height: 1.1; font-family: sans-serif; }
+  .qopts button.picopt { font-size: 30px; padding: 4px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .jigpiece { width: 64px; height: 64px; border-radius: 4px; border: 2px solid #3d2412; display: block; }
   .qopts button { font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; padding: 9px 6px; border-radius: 10px; cursor: pointer;
                   border: 2px solid #8a5a1f; background: var(--paper); color: #2a170c; box-shadow: 0 3px 0 #3d2412; }
   .qopts button kbd { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 4px; border-radius: 5px; background: #2a170c; color: var(--gold); font-size: 14px; }
@@ -161,11 +172,16 @@
   body.touch #quiz { position: fixed; z-index: 20; background: rgba(0,0,0,.6); }
   body.touch .qcard { width: min(94vw, 560px); max-height: 96dvh; overflow: auto; }
   body.touch .qopts button { padding: 14px 6px; font-size: 20px; touch-action: manipulation; }
+  body.touch .qopts button.picopt { padding: 6px; font-size: 30px; }
   @media (orientation: landscape) and (max-height: 500px) {
     body.touch .qcard { padding: 8px 12px 10px; }
     body.touch .qtext { font-size: 18px; margin: 4px 0 6px; }
     body.touch .qopts button { padding: 9px 6px; font-size: 18px; }
     body.touch .qresult { margin-top: 6px; font-size: 18px; }
+    body.touch .qopts button.picopt { padding: 3px 6px; font-size: 24px; }
+    .jigboard { width: 120px; height: 120px; } .jigpiece { width: 46px; height: 46px; }
+    .picrow, .picgrid { font-size: 28px; } .picgrid { grid-template-columns: repeat(3, 40px); } .picgrid span { line-height: 40px; }
+    .picbig { font-size: 56px; }
   }
 
   /* ===== 連線對戰 ===== */
@@ -1010,8 +1026,150 @@ function poolFor(g) {
   if (pool.filter(x => x.id).length < 15) pool = ALLQ.filter(x => banks.includes(x.b) && x.g <= g);
   return pool;
 }
+// ===== 看圖題：給還不太認字的一年級（二年級偶爾出），題目完全沒有文字 =====
+// 題目用 pic 描述（可以直接傳給連線對手），選項是字串；"J:數字" 代表拼圖塊
+function rngOf(seed) {                             // 固定種子的亂數：兩台裝置畫出同一張拼圖
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const PIC_SETS = [
+  ["🍎", "🍌", "🍇", "🍓", "🍊", "🍉"], ["🐶", "🐱", "🐰", "🐸", "🐷", "🐼"], ["🔴", "🔵", "🟡", "🟢", "🟣", "🟠"],
+  ["⭐", "🌙", "☀️", "☁️", "⚡", "❄️"], ["🚗", "🚌", "🚲", "✈️", "🚀", "⛵"], ["⚽", "🏀", "🎈", "🎁", "🧸", "🪁"],
+];
+const PIC_EN = [["🐶", "dog"], ["🐱", "cat"], ["🐟", "fish"], ["🐦", "bird"], ["🍎", "apple"], ["🍌", "banana"], ["🥚", "egg"], ["🚗", "car"],
+  ["🚌", "bus"], ["📕", "book"], ["✏️", "pen"], ["⚽", "ball"], ["☀️", "sun"], ["🌙", "moon"], ["⭐", "star"], ["🌳", "tree"], ["🏠", "house"],
+  ["👁️", "eye"], ["👂", "ear"], ["✋", "hand"], ["🐷", "pig"], ["🐮", "cow"], ["🦆", "duck"], ["🎂", "cake"], ["🥛", "milk"], ["🧢", "cap"]];
+const PIC_ZH = [["☀️", "日"], ["🌙", "月"], ["⛰️", "山"], ["💧", "水"], ["🔥", "火"], ["🌳", "木"], ["🐟", "魚"], ["🐴", "馬"], ["🐮", "牛"],
+  ["🐑", "羊"], ["🐦", "鳥"], ["🌧️", "雨"], ["☁️", "雲"], ["🌸", "花"], ["👁️", "目"], ["👄", "口"], ["✋", "手"], ["🦶", "足"], ["🐶", "狗"],
+  ["🐱", "貓"], ["🍎", "果"], ["🌾", "米"], ["🚗", "車"], ["🚪", "門"], ["⭐", "星"], ["🍵", "茶"]];
+const pickR = (a, r) => a[Math.floor(r() * a.length)];
+const shuffleR = (a, r) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function othersR(all, n, not, r) { return shuffleR(all.filter(x => !not.includes(x)), r).slice(0, n); }
+
+const PIC_KINDS = {
+  jig(r) {                                          // 拼圖缺一塊：選出能補上的那一塊
+    const seed = Math.floor(r() * 1e9), cell = Math.floor(r() * 9);
+    return { pic: { k: "jig", seed, cell }, ans: "J:" + cell, wrong: othersR([0, 1, 2, 3, 4, 5, 6, 7, 8], 3, [cell], r).map(c => "J:" + c) };
+  },
+  pattern(r) {                                      // 規律接龍：🍎🍌🍎🍌🍎❓
+    const set = shuffleR(pickR(PIC_SETS, r), r), shapes = ["AB", "ABC", "AAB", "ABB", "ABCD"];
+    const sh = pickR(shapes, r), len = sh.length >= 3 ? sh.length * 2 + 1 : 7, seq = [];
+    for (let i = 0; i < len; i++) seq.push(set[sh.charCodeAt(i % sh.length) - 65]);
+    const ans = seq[len - 1]; seq[len - 1] = "❓";
+    return { pic: { k: "row", s: seq }, ans, wrong: othersR(set, 3, [ans], r) };
+  },
+  grid(r) {                                         // 九宮格：每一排、每一行都不重複
+    const set = shuffleR(pickR(PIC_SETS, r), r), sym = set.slice(0, 3), sh = Math.floor(r() * 3), dir = r() < 0.5 ? 1 : 2, cells = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) cells.push(sym[(x + y * dir + sh) % 3]);
+    const hole = Math.floor(r() * 9), ans = cells[hole]; cells[hole] = "❓";
+    return { pic: { k: "grid", c: cells }, ans, wrong: [...sym.filter(s => s !== ans), set[3]] };
+  },
+  count(r) {                                        // 數一數有幾個
+    const n = 2 + Math.floor(r() * 8), e = pickR(pickR(PIC_SETS, r), r);
+    const nums = [n - 2, n - 1, n + 1, n + 2].filter(v => v > 0);
+    return { pic: { k: "row", s: [Array(n).fill(e), "🟰", "❓"] }, ans: String(n), wrong: shuffleR(nums, r).slice(0, 3).map(String) };
+  },
+  add(r) {                                          // 看圖加減：🍎🍎 ➕ 🍎🍎🍎 ＝ ❓
+    const e = pickR(pickR(PIC_SETS, r), r);
+    let a = 1 + Math.floor(r() * 5), b = 1 + Math.floor(r() * 4), sub = r() < 0.35, ans;
+    if (sub) { if (b >= a) a = b + 1; ans = a - b; } else ans = a + b;
+    const s = [Array(a).fill(e), sub ? "➖" : "➕", Array(b).fill(e), "🟰", "❓"];
+    const nums = [ans - 2, ans - 1, ans + 1, ans + 2].filter(v => v >= 0);
+    return { pic: { k: "row", s }, ans: String(ans), wrong: shuffleR(nums, r).slice(0, 3).map(String) };
+  },
+  en(r) {                                           // 看圖選英文
+    const [e, w] = pickR(PIC_EN, r);
+    return { pic: { k: "big", e }, ans: w, wrong: othersR(PIC_EN.map(x => x[1]), 3, [w], r) };
+  },
+  zh(r) {                                           // 看圖選國字（日、月、山、水這類象形字）
+    const [e, w] = pickR(PIC_ZH, r);
+    return { pic: { k: "big", e }, ans: w, wrong: othersR(PIC_ZH.map(x => x[1]), 3, [w], r) };
+  },
+};
+function picQuestion() {
+  const kinds = ["jig", "jig", "jig", "pattern", "pattern", "grid"];
+  if (banks.includes("math")) kinds.push("count", "count", "add", "add", "add");
+  if (banks.includes("brain")) kinds.push("jig", "pattern", "grid");
+  if (banks.includes("en")) kinds.push("en", "en", "en");
+  if (banks.includes("zh")) kinds.push("zh", "zh", "zh");
+  const r = Math.random, q = PIC_KINDS[pickR(kinds, r)](r);
+  const opts = [q.ans, ...q.wrong].map((t, j) => ({ t, ok: j === 0 })).sort(() => Math.random() - 0.5);
+  return { text: "", pic: q.pic, opts };
+}
+
+// 畫拼圖用的風景：天空、草地、太陽、彩虹、房子、樹和小動物，每格內容都不一樣
+const JIG_W = 240;
+function jigScene(seed) {
+  const r = rngOf(seed), c = document.createElement("canvas"); c.width = c.height = JIG_W * 2;
+  const x = c.getContext("2d"); x.scale(2, 2);
+  const skyY = 120 + Math.floor(r() * 40), hue = Math.floor(r() * 360);
+  let g = x.createLinearGradient(0, 0, JIG_W, skyY);
+  g.addColorStop(0, "hsl(" + hue + ",70%,82%)"); g.addColorStop(1, "hsl(" + ((hue + 60) % 360) + ",80%,68%)");
+  x.fillStyle = g; x.fillRect(0, 0, JIG_W, skyY);
+  g = x.createLinearGradient(0, skyY, JIG_W, JIG_W);
+  g.addColorStop(0, "#7fd36b"); g.addColorStop(1, "#2f8f3a"); x.fillStyle = g; x.fillRect(0, skyY, JIG_W, JIG_W - skyY);
+  const arcX = 40 + r() * 160;                     // 彩虹
+  ["#ff4d4d", "#ffa133", "#ffe14d", "#55d16b", "#4d9dff", "#9b5cff"].forEach((col, i) => {
+    x.strokeStyle = col; x.lineWidth = 7; x.beginPath(); x.arc(arcX, skyY + 10, 95 - i * 7, Math.PI, 2 * Math.PI); x.stroke();
+  });
+  x.fillStyle = "#ffd23a"; x.beginPath(); x.arc(30 + r() * 180, 25 + r() * 40, 20, 0, 7); x.fill();   // 太陽
+  x.fillStyle = "#e9d6a0"; x.beginPath(); x.moveTo(JIG_W * r(), JIG_W); x.quadraticCurveTo(JIG_W * r(), skyY + 40, JIG_W * r(), skyY); x.lineTo(JIG_W * r() + 14, skyY); x.lineTo(JIG_W * r() + 50, JIG_W); x.fill();
+  x.textAlign = "center"; x.textBaseline = "middle";
+  const things = shuffleR(["🏠", "🌳", "🌲", "🐶", "🐱", "🐰", "🦋", "🌻", "🚗", "🐮", "🐤", "🍄", "⛵", "🎈", "☁️", "🐞", "🌷", "🦆"], r);
+  for (let i = 0; i < 9; i++) {                     // 每格至少放一個東西，位置稍微跨格
+    const cx = (i % 3) * 80 + 20 + r() * 40, cy = Math.floor(i / 3) * 80 + 20 + r() * 40;
+    x.font = (30 + Math.floor(r() * 18)) + "px sans-serif"; x.fillText(things[i], cx, cy);
+  }
+  for (let i = 9; i < 13; i++) { x.font = (22 + Math.floor(r() * 12)) + "px sans-serif"; x.fillText(things[i], r() * JIG_W, r() * JIG_W); }
+  return c;
+}
+const jigCache = {};
+function jigPiece(seed, cell, size) {            // 切出一塊拼圖，做成圖片網址
+  const key = seed + ":" + cell + ":" + size;
+  if (jigCache[key]) return jigCache[key];
+  const src = jigScene(seed), c = document.createElement("canvas"); c.width = c.height = size * 2;
+  c.getContext("2d").drawImage(src, (cell % 3) * 160, Math.floor(cell / 3) * 160, 160, 160, 0, 0, size * 2, size * 2);
+  return (jigCache[key] = c.toDataURL());
+}
+function jigBoard(seed, hole) {                   // 整張圖，挖掉一格
+  const src = jigScene(seed), c = document.createElement("canvas"); c.width = c.height = JIG_W * 2;
+  const x = c.getContext("2d"); x.drawImage(src, 0, 0);
+  const hx = (hole % 3) * 160, hy = Math.floor(hole / 3) * 160;
+  x.fillStyle = "#2a170c"; x.fillRect(hx, hy, 160, 160);
+  x.setLineDash([14, 10]); x.lineWidth = 6; x.strokeStyle = "#ffd84a"; x.strokeRect(hx + 6, hy + 6, 148, 148);
+  x.font = "80px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("❓", hx + 80, hy + 84);
+  x.setLineDash([]); x.lineWidth = 2; x.strokeStyle = "rgba(255,255,255,.35)";   // 淡淡的格線
+  for (let i = 1; i < 3; i++) { x.beginPath(); x.moveTo(i * 160, 0); x.lineTo(i * 160, 480); x.moveTo(0, i * 160); x.lineTo(480, i * 160); x.stroke(); }
+  return c.toDataURL();
+}
+function renderPic(el, pic) {                     // 把看圖題畫進題目區
+  el.innerHTML = ""; el.className = "qtext" + (pic ? " qpic" : "");
+  if (!pic) return;
+  const d = document.createElement("div");
+  if (pic.k === "jig") { const im = new Image(); im.src = jigBoard(pic.seed, pic.cell); im.className = "jigboard"; im.alt = ""; d.appendChild(im); }
+  else if (pic.k === "grid") { d.className = "picgrid"; pic.c.forEach(s => { const sp = document.createElement("span"); sp.textContent = s; d.appendChild(sp); }); }
+  else if (pic.k === "big") { d.className = "picbig"; d.textContent = pic.e; }
+  else {                                          // 一排圖；一組東西（陣列）框在一起
+    const n = pic.s.reduce((t, x) => t + (Array.isArray(x) ? x.length : 1), 0);
+    d.className = "picrow" + (n > 5 ? " small" : "");
+    const add = (box, t) => { const sp = document.createElement("span"); sp.textContent = t; box.appendChild(sp); return sp; };
+    pic.s.forEach(x => {
+      if (!Array.isArray(x)) return add(d, String(x));
+      const g = add(d, ""); g.className = "grp"; x.forEach(t => add(g, String(t)));
+    });
+  }
+  el.appendChild(d);
+}
+function optContent(b, t, pic) {                  // 選項按鈕：拼圖塊用圖片，其他用文字
+  if (pic && pic.k === "jig" && /^J:\d$/.test(t)) {
+    const im = new Image(); im.src = jigPiece(pic.seed, +t.slice(2), 64); im.className = "jigpiece"; im.alt = ""; b.appendChild(im);
+  } else b.appendChild(document.createTextNode(t));
+  if (pic) b.classList.add("picopt");
+}
+
 function nextQuestion(g) {
   g = Math.min(6, Math.max(1, g | 0 || 3));
+  if (g === 1 || (g === 2 && Math.random() < 0.3)) return picQuestion();   // 一年級全部看圖，二年級偶爾
   const pool = poolFor(g), seen = new Set(seenQ);
   let cand = pool.filter(x => !x.id || !seen.has(x.id));
   if (cand.length < Math.max(4, pool.length * 0.2)) {  // 幾乎都出過了：只避開最近出過的一半
@@ -1030,30 +1188,31 @@ function nextQuestion(g) {
 }
 const QUIZ_KEYS = [null, ["1", "2", "3", "4"], ["7", "8", "9", "0"]];
 const QUIZ_TIME = 10000;
+const quizLimit = g => (g | 0) <= 2 ? 15000 : 10000;   // 一、二年級多給 5 秒
 
 function startQuiz(round = 1) {                  // 蓄力結束：畫面停住，讓對手答題
-  const def = 3 - special, q = nextQuestion(SOLO ? P[1].grade : P[def].grade), need = sup ? 2 : 1;
-  quiz = { def, q, t0: performance.now(), done: false, lastSec: 10, round, need };
+  const def = 3 - special, grade = SOLO ? P[1].grade : P[def].grade, q = nextQuestion(grade), need = sup ? 2 : 1, limit = quizLimit(grade);
+  quiz = { def, q, t0: performance.now(), done: false, lastSec: limit / 1000, round, need, limit };
   if (SOLO && def === 2) cpuPlanAnswer(quiz);
   freeze = 1;                                     // 保持發招定格畫面
   const $q = id => document.getElementById(id);
   $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
   $q("qhead").textContent = quizHead(def, curSkill().name, round, need);
-  $q("qtext").textContent = q.text;
+  renderPic($q("qtext"), q.pic); if (!q.pic) $q("qtext").textContent = q.text;
   $q("qresult").textContent = ""; $q("qresult").className = "qresult";
   const box = $q("qopts"); box.innerHTML = "";
   q.opts.forEach((o, i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>";
-    b.appendChild(document.createTextNode(o.t));
+    optContent(b, o.t, q.pic);
     b.addEventListener("click", () => tapAnswer(i));
     box.appendChild(b);
   });
   $q("quiz").hidden = false;
   Sound.quiz();
   quizView(def, curSkill().name, round, need);
-  if (Net.role === "host") Net.send({ t: "quiz", def, text: q.text, opts: q.opts.map(o => o.t), ok: q.opts.findIndex(o => o.ok), sp: special, sup, round, need });
+  if (Net.role === "host") Net.send({ t: "quiz", def, text: q.text, pic: q.pic || null, limit, opts: q.opts.map(o => o.t), ok: q.opts.findIndex(o => o.ok), sp: special, sup, round, need });
 }
 function quizHead(def, skill, round, need) {
   return need > 1 ? "🛡️ " + P[def].name + " 的奧義格擋！要連續答對 2 題才能擋下「" + skill + "」（第 " + round + "/2 題）"
@@ -1080,15 +1239,17 @@ function showQuizResult(opts, i, more) {
   opts.forEach((o, k) => { if (o.ok) btns[k].classList.add("ok"); else if (k === i) btns[k].classList.add("ng"); });
   const r = document.getElementById("qresult");
   if (ok) { r.textContent = more ? "答對了！再一題就擋住了！" : "答對了！格擋成功！"; r.className = "qresult ok"; }
-  else { r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + opts.find(o => o.ok).t; r.className = "qresult ng"; }
+  else { r.textContent = (i < 0 ? "時間到！" : "答錯了！") + "正確答案是 " + ansLabel(opts.find(o => o.ok).t); r.className = "qresult ng"; }
   return ok;
 }
 
+const ansLabel = t => /^J:\d$/.test(t) ? "亮綠色的那一塊" : t;
+
 function quizTick() {                             // 每一幀更新倒數
   if (!quiz || quiz.done) return;
-  const left = Math.max(0, QUIZ_TIME - (performance.now() - quiz.t0));
+  const lim = quiz.limit || QUIZ_TIME, left = Math.max(0, lim - (performance.now() - quiz.t0));
   const sec = Math.ceil(left / 1000);
-  document.getElementById("qbar").style.width = (left / QUIZ_TIME * 100) + "%";
+  document.getElementById("qbar").style.width = (left / lim * 100) + "%";
   const el = document.getElementById("qsec");
   el.textContent = "剩下 " + sec + " 秒";
   el.className = "qsec" + (sec <= 3 ? " hurry" : "");
@@ -2075,16 +2236,17 @@ var Net = (() => {
     clearTimeout(qTimer);
     const def = m.def, opts = m.opts.map((t, i) => ({ t: String(t), ok: i === m.ok }));
     const round = m.round || 1, need = m.need || 1, sk = m.sup ? P[m.sp].type.ult : P[m.sp].type.skill;
-    quiz = { def, q: { text: String(m.text), opts }, t0: performance.now(), done: false, lastSec: 10, round, need };
+    const pic = m.pic && typeof m.pic === "object" ? m.pic : null, limit = +m.limit || QUIZ_TIME;
+    quiz = { def, q: { text: String(m.text), opts, pic }, t0: performance.now(), done: false, lastSec: limit / 1000, round, need, limit };
     const $q = id => document.getElementById(id);
     $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
     $q("qhead").textContent = quizHead(def, sk.name, round, need);
-    $q("qtext").textContent = quiz.q.text;
+    renderPic($q("qtext"), pic); if (!pic) $q("qtext").textContent = quiz.q.text;
     $q("qresult").textContent = ""; $q("qresult").className = "qresult";
     const box = $q("qopts"); box.innerHTML = "";
     opts.forEach((o, i) => {
       const b = document.createElement("button"); b.type = "button";
-      b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>"; b.appendChild(document.createTextNode(o.t));
+      b.innerHTML = "<kbd>" + QUIZ_KEYS[def][i] + "</kbd>"; optContent(b, o.t, pic);
       b.addEventListener("click", () => tapAnswer(i)); box.appendChild(b);
     });
     $q("quiz").hidden = false;
@@ -2102,8 +2264,8 @@ var Net = (() => {
   };
   N.guestFrame = () => {
     if (quiz && !quiz.done) {                       // 倒數只顯示，時間到由房主判定
-      const left = Math.max(0, QUIZ_TIME - (performance.now() - quiz.t0)), sec = Math.ceil(left / 1000);
-      $("qbar").style.width = (left / QUIZ_TIME * 100) + "%";
+      const lim = quiz.limit || QUIZ_TIME, left = Math.max(0, lim - (performance.now() - quiz.t0)), sec = Math.ceil(left / 1000);
+      $("qbar").style.width = (left / lim * 100) + "%";
       $("qsec").textContent = "剩下 " + sec + " 秒"; $("qsec").className = "qsec" + (sec <= 3 ? " hurry" : "");
     }
     const m = snap; if (!m) { updateBars(); return; }
