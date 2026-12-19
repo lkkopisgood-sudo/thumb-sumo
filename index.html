@@ -169,7 +169,7 @@
   }
 
   /* ===== 連線對戰 ===== */
-  #modeBox { display: flex; gap: 10px; justify-content: center; margin: 0 0 14px; }
+  #modeBox { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 0 0 14px; }
   .mode { font-family: inherit; font-size: 17px; font-weight: 900; padding: 10px 18px; border-radius: 12px; cursor: pointer;
           border: 2px solid #5a3a22; background: rgba(255,255,255,.05); color: #b99a70; }
   .mode.on { border-color: var(--gold); background: rgba(232,194,106,.18); color: var(--gold); box-shadow: 0 0 10px rgba(232,194,106,.35); }
@@ -185,7 +185,7 @@
   #roomCode { font-size: 34px; letter-spacing: 8px; color: var(--gold); font-family: Arial, sans-serif; }
   .card.locked { opacity: .55; pointer-events: none; }
   .card .you { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 6px; font-size: 13px; background: var(--gold); color: #2a170c; }
-  body.online .btns .col.theirs { opacity: .22; pointer-events: none; filter: grayscale(.6); }
+  body.online .btns .col.theirs, body.solo .btns .col.theirs { opacity: .22; pointer-events: none; filter: grayscale(.6); }
   .qopts button:disabled { opacity: .75; cursor: default; }
   body:not(.ingame) #netBadge { display: none !important; }
   #netBadge { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(4px, env(safe-area-inset-bottom));
@@ -259,6 +259,7 @@
 
 <div id="setup">
   <div id="modeBox">
+    <button id="modeSolo" class="mode" type="button">單人挑戰</button>
     <button id="modeLocal" class="mode on" type="button">同一台對戰</button>
     <button id="modeOnline" class="mode" type="button">連線對戰</button>
   </div>
@@ -290,7 +291,8 @@
     <div class="card b">
       <h3 class="blue">藍方（L 推、K 絕技、7~0 答題）</h3>
       名字：<input id="n2" maxlength="6" value="春仔" autocomplete="off">
-      <label class="grade">年級：<select id="gr2"></select></label>
+      <label class="grade" id="gr2box">年級：<select id="gr2"></select></label>
+      <label class="grade" id="cpuBox" hidden>電腦難度：<select id="cpuLv"><option value="0">簡單</option><option value="1" selected>普通</option><option value="2">困難</option></select></label>
       <div class="types" id="types2"></div>
       <div class="info" id="info2"></div>
     </div>
@@ -572,6 +574,50 @@ const CHAMP_AT = 150;  // 拿下整場後，約 2.5 秒跳出冠軍畫面
 // 五戰三勝：先贏 3 場的人拿下整場比賽（最多比 5 場）
 const WIN_N = 3;
 function matchOver() { return score1 >= WIN_N || score2 >= WIN_N; }
+// ===== 單人挑戰：藍方由電腦控制 =====
+var SOLO = false, cpuLv = 1, cpuNext = 0, cpuSpAt = 0;
+const CPU = [   // 每秒推幾下、放絕技前猶豫多久（幀）、答對機率、答題要花幾毫秒
+  { name: "簡單", rate: 3.6, spWait: [120, 240], acc: 0.5, think: [3000, 7000] },
+  { name: "普通", rate: 5.4, spWait: [40, 100], acc: 0.72, think: [2000, 5500] },
+  { name: "困難", rate: 7.4, spWait: [10, 40], acc: 0.9, think: [1200, 3500] },
+];
+const rnd = (a, b) => a + Math.random() * (b - a);
+function cpuTick() {
+  if (!SOLO || state !== "playing" || locked() || stun2 > 0) { cpuNext = 0; return; }
+  const c = CPU[cpuLv];
+  if (cpuNext <= 0) cpuNext = 60 / c.rate * rnd(0.6, 1.4);   // 一下一下推，節奏有點亂才像人
+  if (--cpuNext <= 0) push(2);
+  // 放絕技：困難會盡量存到 2 格放奧義，快被推出去時才先放
+  const danger = mid + P[2].type.r > EDGE_R - 70;  // 自己快被推出場了
+  const want = gauge2 >= GMAX || (gauge2 >= 100 && (cpuLv < 2 || danger));
+  if (!want) { cpuSpAt = 0; return; }
+  if (!cpuSpAt) cpuSpAt = Math.round(rnd(...c.spWait));
+  if (--cpuSpAt <= 0) { cpuSpAt = 0; useSpecial(2); }
+}
+function cpuPlanAnswer(q) {                        // 電腦想一想再作答，難度越高越常答對
+  const c = CPU[cpuLv];
+  q.cpuAt = q.t0 + rnd(...c.think);
+  const okIdx = q.q.opts.findIndex(o => o.ok), wrong = [0, 1, 2, 3].filter(i => i !== okIdx);
+  q.cpuPick = Math.random() < c.acc ? okIdx : wrong[Math.floor(Math.random() * 3)];
+}
+function cpuQuiz() {
+  if (SOLO && quiz && !quiz.done && quiz.def === 2 && quiz.cpuAt && performance.now() >= quiz.cpuAt) answerQuiz(quiz.cpuPick);
+}
+// 模式切換：單人挑戰／同一台對戰／連線對戰
+let soloSaved = null;
+function setGameMode(m) {
+  if (m === "online") Net.setMode(true); else Net.setMode(false);
+  const was = SOLO; SOLO = m === "solo";
+  ["Solo", "Local", "Online"].forEach(k => $("mode" + k).classList.toggle("on", m === k.toLowerCase()));
+  document.body.classList.toggle("solo", SOLO);
+  $("cpuBox").hidden = !SOLO; $("gr2box").hidden = SOLO;
+  const h = document.querySelector(".card.b h3");
+  if (SOLO && !was) {                              // 藍方換成電腦
+    soloSaved = { name: $("n2").value, h: h.textContent };
+    $("n2").value = "電腦"; h.textContent = "電腦對手";
+  } else if (!SOLO && was && soloSaved) { $("n2").value = soloSaved.name; h.textContent = soloSaved.h; }
+  applyNames();
+}
 // 開賽倒數：3、2、1、START! 之後才能推，誰先按都不佔便宜
 const COUNT = 180;    // 3 秒（60 幀 = 1 秒）
 var countT = 0, goFx = 0;
@@ -600,7 +646,7 @@ function push(player) {
     gauge1 = Math.min(GMAX, gauge1 + GAIN_HIT);
   }
   shake = 4;
-  Sound.push(); buzz(8);
+  Sound.push(); if (!(SOLO && player === 2)) buzz(8);
   if ([100, GMAX].some(v => (was1 < v && gauge1 >= v) || (was2 < v && gauge2 >= v))) Sound.ready();
 }
 
@@ -986,8 +1032,9 @@ const QUIZ_KEYS = [null, ["1", "2", "3", "4"], ["7", "8", "9", "0"]];
 const QUIZ_TIME = 10000;
 
 function startQuiz(round = 1) {                  // 蓄力結束：畫面停住，讓對手答題
-  const def = 3 - special, q = nextQuestion(P[def].grade), need = sup ? 2 : 1;
+  const def = 3 - special, q = nextQuestion(SOLO ? P[1].grade : P[def].grade), need = sup ? 2 : 1;
   quiz = { def, q, t0: performance.now(), done: false, lastSec: 10, round, need };
+  if (SOLO && def === 2) cpuPlanAnswer(quiz);
   freeze = 1;                                     // 保持發招定格畫面
   const $q = id => document.getElementById(id);
   $q("qhead").className = "qhead " + (def === 1 ? "r" : "b");
@@ -1015,7 +1062,7 @@ function quizHead(def, skill, round, need) {
 
 // 連線時：只有防守方那支手機能作答，另一邊看得到題目但不能點
 function quizView(def, skill, round, need) {
-  const mine = !Net.role || def === Net.me;
+  const me = Net.role ? Net.me : SOLO ? 1 : 0, mine = !me || def === me;
   document.querySelectorAll("#qopts button").forEach(b => { b.disabled = !mine; });
   if (!mine) document.getElementById("qhead").textContent = "⏳ " + P[def].name + " 正在答題，" +
     (need > 1 ? "要連續答對 2 題才能擋下你的「" + skill + "」（第 " + round + "/2 題）" : "答對就能擋下你的「" + skill + "」");
@@ -1023,6 +1070,7 @@ function quizView(def, skill, round, need) {
 function tapAnswer(i) {
   if (!quiz || quiz.done) return;
   if (Net.role && quiz.def !== Net.me) return;
+  if (SOLO && quiz.def !== 1) return;              // 電腦自己會答
   if (Net.role === "guest") { quiz.done = true; Net.send({ t: "ans", i }); return; }
   answerQuiz(i);
 }
@@ -1138,7 +1186,8 @@ function endGame(w) {
 function update() {
   countdown(); if (goFx > 0) goFx--;
   if (hitstop > 0) { hitstop--; flash *= 0.85; updateBars(); return; }   // 命中停頓：除了閃光外全部暫停
-  if (quiz) { quizTick(); updateBars(); return; }  // 答題中：整個遊戲暫停
+  if (quiz) { cpuQuiz(); quizTick(); updateBars(); return; }  // 答題中：整個遊戲暫停
+  cpuTick();
   if (freeze > 0) { freeze--; if (freeze === 0) startQuiz(); }
   else if (hitsLeft > 0) { if (--hitTimer <= 0) doHit(); }
   else { pulse1 *= 0.8; pulse2 *= 0.8; }
@@ -1717,6 +1766,7 @@ function loop(now) {
 // 所有操作都經過這裡：連線時只能操作自己的選手，對手那邊的操作會傳給房主
 function act(k, p) {
   if (Net.role) { if (!Net.conn) return; p = Net.me; }
+  if (SOLO) p = 1;                                 // 單人模式：所有按鍵都控制紅方
   if (Net.role === "guest") { if (k === "push" && state === "playing") buzz(8); Net.send({ t: "in", k }); return; }
   if (k === "push") push(p); else if (k === "sp") useSpecial(p); else if (k === "start") start();
 }
@@ -1726,7 +1776,7 @@ document.addEventListener("keydown", e => {
   if (e.target && e.target.tagName === "INPUT") return;
   if (quiz) {                                     // 答題中：只有防守方的作答鍵有效
     let i = QUIZ_KEYS[quiz.def].indexOf(e.key);
-    if (i < 0 && Net.role) i = Math.max(QUIZ_KEYS[1].indexOf(e.key), QUIZ_KEYS[2].indexOf(e.key));
+    if (i < 0 && (Net.role || SOLO)) i = Math.max(QUIZ_KEYS[1].indexOf(e.key), QUIZ_KEYS[2].indexOf(e.key));
     if (i >= 0) tapAnswer(i);
     if (e.code === "Space") e.preventDefault();
     return;
@@ -1808,7 +1858,7 @@ function startMatch() {
   reset(); state = "ready";
   $("setup").hidden = true; $("hud").hidden = false; $("controls").hidden = false;
   $("col1").classList.toggle("theirs", Net.role && Net.me !== 1);
-  $("col2").classList.toggle("theirs", Net.role && Net.me !== 2);
+  $("col2").classList.toggle("theirs", (Net.role && Net.me !== 2) || SOLO);
   if (document.activeElement) document.activeElement.blur();
 }
 $("backBtn").addEventListener("click", () => { if (Net.conn) Net.send({ t: "back" }); backToSetup(); });
@@ -2066,8 +2116,7 @@ var Net = (() => {
   };
   N.sendCfg = () => sendCfg();
 
-  $("modeLocal").addEventListener("click", () => setMode(false));
-  $("modeOnline").addEventListener("click", () => setMode(true));
+  N.setMode = setMode;
   $("hostBtn").addEventListener("click", () => host());
   $("joinBtn").addEventListener("click", () => join($("joinCode").value));
   $("joinCode").addEventListener("keydown", e => { if (e.key === "Enter") join($("joinCode").value); });
@@ -2086,6 +2135,11 @@ var Net = (() => {
   return N;
 })();
 buildBanks();
+$("modeSolo").addEventListener("click", () => setGameMode("solo"));
+$("modeLocal").addEventListener("click", () => setGameMode("local"));
+$("modeOnline").addEventListener("click", () => setGameMode("online"));
+$("cpuLv").addEventListener("change", e => { cpuLv = +e.target.value; try { localStorage.setItem("thumbsumo-cpu", cpuLv); } catch (x) {} });
+try { const v = +localStorage.getItem("thumbsumo-cpu"); if (v >= 0 && v <= 2 && localStorage.getItem("thumbsumo-cpu") !== null) { cpuLv = v; $("cpuLv").value = v; } } catch (e) {}
 requestAnimationFrame(loop);
 
 // 手機：全螢幕、鎖橫向、改掉鍵盤提示
